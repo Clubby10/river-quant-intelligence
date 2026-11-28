@@ -2,9 +2,11 @@
 
 import json
 import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
+from typing import BinaryIO
 
 class ExchangeGapTracker:
     def __init__(self, path: Path, symbol: str) -> None:
@@ -12,21 +14,52 @@ class ExchangeGapTracker:
         self.symbol = symbol
         self._open_gap_id: str | None = None
 
-        if self.path.exists():
-            with self.path.open("r", encoding="utf-8") as source:
-                for line in source:
-                    if not line.strip():
-                        continue
+        if not self.path.exists():
+            return
 
-                    event = json.loads(line)
+        with self.path.open("r+b") as source:
+            while True:
+                offset = source.tell()
+                raw = source.readline()
 
-                    if event["exchange"] != "kraken" or event["symbol"] != self.symbol:
-                        continue
+                if not raw:
+                    break
 
-                    if event["event"] == "gap_opened":
-                        self._open_gap_id = event["gap_id"]
-                    elif event["event"] == "subscription_restored" and event["gap_id"] == self._open_gap_id:
-                        self._open_gap_id = None
+                if not raw.endswith(b"\n"):
+                    self._quarantine_tail(source, offset, raw)
+                    break
+
+                if not raw.strip():
+                    continue
+                
+                event = json.loads(raw.decode("utf-8"))
+
+                if event["exchange"] != "kraken" or event["symbol"] != self.symbol:
+                    continue
+
+                if event["event"] == "gap_opened":
+                    self._open_gap_id = event["gap_id"]
+                elif event["event"] == "subscription_restored" and event["gap_id"] == self._open_gap_id:
+                    self._open_gap_id = None
+
+    def _quarantine_tail(self, source: BinaryIO, offset: int, raw: bytes,) -> None:
+        quarantine_path = self.path.with_name(f"{self.path.name}.partial-{uuid4().hex}.bin")
+
+        try:
+            with quarantine_path.open("xb") as output:
+                output.write(raw)
+                output.flush()
+                os.fsync(output.fileno())
+
+            source.seek(offset)
+            source.truncate()
+            source.flush()
+            os.fsync(source.fileno())
+
+        except OSError as error:
+            raise RuntimeError(f"Could not recover the incomplete tail of {self.path}: {error}") from error
+        
+        print(f"Recovered incomplete gap log tail at byte {offset}. " f"Preserved bytes in {quarantine_path}", file=sys.stderr)
 
     def _append(self, event: dict) -> None:
         try:
