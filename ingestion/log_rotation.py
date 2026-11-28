@@ -2,7 +2,10 @@
 
 import json
 import re
+import threading
+
 from pathlib import Path
+from collections.abc import Iterator
 
 DEFAULT_MAX_BYTES = 16 * 1024 * 1024 # 16 MiB per file
 MAX_SEGMENT_NUMBER = 99_999_999
@@ -85,3 +88,56 @@ class RotatingJsonlWriter:
 
         self._new_file = False
         self._size += len(payload)
+
+def follow_log_lines(base_path: Path, stop: threading.Event, poll_interval: float = 0.25,) -> Iterator[tuple[Path, int, int, bytes]]:
+    if poll_interval <= 0:
+        raise ValueError("Polling interval must be positive.")
+    
+    while not stop.is_set():
+        paths = list_log_files(base_path)
+
+        if paths:
+            current_path = paths[0]
+            break
+
+        stop.wait(poll_interval)
+    else:
+        return
+    
+    completed_bytes = 0
+
+    while not stop.is_set():
+        with current_path.open("rb") as source:
+            while not stop.is_set():
+                position = source.tell()
+                line = source.readline()
+
+                if line.endswith(b"\n"):
+                    stream_offset = completed_bytes + source.tell()
+                    yield current_path, position, stream_offset, line
+                    continue
+
+                source.seek(position)
+                paths = list_log_files(base_path)
+
+                if current_path not in paths:
+                    raise RuntimeError(f"Active log disappeared: {current_path}")
+                
+                index = paths.index(current_path)
+
+                if index + 1 == len(paths):
+                    stop.wait(poll_interval)
+                    continue
+
+                remaining = source.readline()
+                source.seek(position)
+
+                if remaining.endswith(b"\n"):
+                    continue
+
+                if remaining:
+                    raise RuntimeError(f"Incomplete record in close segment " f"{current_path} as byte {position}.")
+                
+                completed_bytes += position
+                current_path = paths[index + 1]
+                break

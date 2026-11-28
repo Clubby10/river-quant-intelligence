@@ -39,3 +39,4 @@ k4.lic
 
 # Local market data and database snapshots
 /data/
+test.py
