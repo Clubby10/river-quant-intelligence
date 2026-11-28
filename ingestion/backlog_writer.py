@@ -10,6 +10,7 @@ from .import_trades import save_snapshot
 from .q_writer import INSERT_TRADE, Q_HOST, Q_PORT
 from .trade_types import to_q_row
 from .rejections import RejectionLog
+from .health import IngestionHealth
 
 from pathlib import Path
 from time import monotonic
@@ -34,10 +35,7 @@ def is_connection_failure(error: Exception) -> bool:
     
     return False
 
-def follow_file(connection: kx.SyncQConnection, path: Path, stop: threading.Event,) -> None:
-    processed = 0
-    inserted = 0
-    last_reported = None
+def follow_file(connection: kx.SyncQConnection, path: Path, stop: threading.Event, health: IngestionHealth,) -> None:
     rejections = RejectionLog()
 
     with path.open("rb") as source:
@@ -47,49 +45,41 @@ def follow_file(connection: kx.SyncQConnection, path: Path, stop: threading.Even
 
             if not line or not line.endswith(b"\n"):
                 source.seek(position)
-                current = (processed, rejections.count)
-
-                if current != last_reported:
-                    print(f"\nWriter: processed={processed:,}, "
-                        f"inserted={inserted:,}, "
-                        f"skipped={processed - inserted:,}",
-                        flush=True,)
-                    last_reported = current
-
                 stop.wait(POLL_INTERVAL)
                 continue
 
+            end_offset = source.tell()
+
             if not line.strip():
+                health.record_writer_progress(end_offset, "blank")
                 continue
 
             record = rejections.parse(line, path, position)
 
             if record is None:
+                health.record_writer_progress(end_offset, "rejected")
                 continue
             
             row = to_q_row(record)
-            inserted += connection(INSERT_TRADE, row).py()
-            processed += 1
+            inserted = connection(INSERT_TRADE, row).py()
 
-            if processed % 1_000 == 0:
-                print(f"\nWriter: processed={processed:,}, "
-                    f"inserted={inserted:,}, "
-                    f"duplicates={processed - inserted:,}, "
-                    f"rejected={rejections.count:,}",
-                    flush=True,)
-                
-def _run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event,) -> None:
+            outcome = "inserted" if inserted else "duplicate"
+            health.record_writer_progress(end_offset, outcome)
+            
+def _run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event, health: IngestionHealth) -> None:
     retry_delay = INITIAL_RETRY_DELAY
 
     while not stop.is_set():
         attempt_started = monotonic()
+        health.set_connection_state("database", "connecting")
 
         try:
             with kx.SyncQConnection(host=Q_HOST, port=Q_PORT, timeout=QUERY_TIMEOUT, connection_timeout=2.0, reconnection_attempts=-1,) as connection:
                 row_count = connection("count trades").py()
+                health.set_connection_state("database", "connected")
                 print(f"\nWriter connected. Exisiting rows: {row_count:,}." "Replaying the log.", flush=True)
 
-                follow_file(connection, input_path, stop)
+                follow_file(connection, input_path, stop, health)
 
                 save_snapshot(connection, snapshot_path)
                 print(f"\nSaved snapshot: {snapshot_path}", flush=True)
@@ -97,6 +87,7 @@ def _run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event,) -
             
         except (OSError, QError, RuntimeError) as error:
             if not is_connection_failure(error):
+                health.set_connection_state("database", "retrying")
                 raise
 
             if stop.is_set():
@@ -113,8 +104,9 @@ def _run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event,) -
             
             retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)
 
-def run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event,) -> None:
+def run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event, health: IngestionHealth,) -> None:
     try:
-        _run_writer(input_path, snapshot_path, stop)
+        _run_writer(input_path, snapshot_path, stop, health)
     finally:
+        health.set_connection_state("database", "stopped")
         kx.core.m9()

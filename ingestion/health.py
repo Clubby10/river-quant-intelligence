@@ -1,9 +1,12 @@
 """Track ingestion progres safely across the collector and writer thread."""
 
 import threading
+import asyncio
+
 from dataclasses import dataclass, replace
 from time import monotonic
 from typing import Literal
+from pathlib import Path
 
 @dataclass
 class HealthSnapshot:
@@ -15,8 +18,8 @@ class HealthSnapshot:
 
     writer_offset: int = 0
 
-    exchange_state: str = "startng"
-    database_sate: str = "starting"
+    exchange_state: str = "starting"
+    database_state: str = "starting"
 
     exchange_reconnects: int = 0
     database_reconnects: int = 0
@@ -75,7 +78,7 @@ class IngestionHealth:
         if state not in ("connecting", "connected", "retrying", "stopped"):
             raise ValueError(f"Unknown connection state: {state}")
         
-        state_field = f"{service}_sate"
+        state_field = f"{service}_state"
         reconnect_field = f"{service}_reconnects"
 
         with self._lock:
@@ -92,4 +95,43 @@ class IngestionHealth:
 
             if service == "database" and state in ("connecting", "retrying"):
                 self._state.writer_offset = 0
-            
+
+async def report_health(health: IngestionHealth, source: Path, interval: float = 5.0) -> None:
+    if interval <= 0:
+        raise ValueError("Reporting interval must be positive.")
+    
+    previous_time = monotonic()
+    previous_collected = health.snapshot().collected
+
+    while True:
+        await asyncio.sleep(interval)
+
+        snapshot = health.snapshot()
+        now = monotonic()
+        elapsed = now - previous_time
+        
+        rate = (snapshot.collected - previous_collected) / elapsed
+
+        file_size = source.stat().st_size
+        remaining_bytes = max(0, file_size - snapshot.writer_offset)
+
+        last_trade = ("never" if snapshot.last_trade_at is None else f"{now - snapshot.last_trade_at:.1f}s ago")
+
+        print(
+            f"[health] collected={snapshot.collected:,} "
+            f"rate={rate:.1f}/s "
+            f"inserted={snapshot.inserted:,} "
+            f"duplicates={snapshot.duplicates:,} "
+            f"exchange_rejected={snapshot.exchange_rejected:,} "
+            f"writer_rejected={snapshot.writer_rejected:,} "
+            f"replay_remaining={remaining_bytes:,}B "
+            f"exchange={snapshot.exchange_state} "
+            f"db={snapshot.database_state} "
+            f"reconnects={snapshot.exchange_reconnects}/"
+            f"{snapshot.database_reconnects} "
+            f"last_trade={last_trade}",
+            flush=True,
+        )
+
+        previous_time = now
+        previous_collected = snapshot.collected
