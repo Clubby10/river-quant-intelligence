@@ -87,7 +87,7 @@ def _run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event, he
             
         except (OSError, QError, RuntimeError) as error:
             if not is_connection_failure(error):
-                if not is_connection_failure(erorr):
+                if not is_connection_failure(error):
                     raise
 
                 health.set_connection_state("database", "retrying")
