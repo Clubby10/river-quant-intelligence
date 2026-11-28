@@ -1,4 +1,4 @@
-"""Collect live CRYPTO/CURRENCY trades from Kraken's public WebSocket feed and write them ot q through a backlog worker."""
+"""Collect Kraken trades into rotated logs with health and gap tracking."""
 
 import asyncio
 import json
@@ -20,6 +20,7 @@ from .exchange_messages import extract_trades
 from .rejections import RejectionLog
 from .health import IngestionHealth, report_health
 from .exchange_gaps import ExchangeGapTracker
+from .log_rotation import DEFAULT_MAX_BYTES, RotatingJsonlWriter
 
 WEBSOCKET_URL = "wss://ws.kraken.com/v2"
 SYMBOL = "BTC/USD"
@@ -34,9 +35,10 @@ GAP_PATH = PROJECT_ROOT / "data" / "gaps" / "exchange_gaps.jsonl"
 
 INITIAL_RETRY_DELAY = 1
 MAX_RETRY_DELAY = 30
+TRADE_LOG_MAX_BYTES = DEFAULT_MAX_BYTES
 
 async def collect_trades(health: IngestionHealth) -> None:
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    output = RotatingJsonlWriter(OUTPUT_PATH, max_bytes=TRADE_LOG_MAX_BYTES)
     trade_count = 0
     retry_delay = INITIAL_RETRY_DELAY
     rejections = RejectionLog(EXCHANGE_REJECTION_PATH)
@@ -58,59 +60,56 @@ async def collect_trades(health: IngestionHealth) -> None:
         }
     }
 
-    with OUTPUT_PATH.open("a", encoding="utf-8", buffering=1) as output:
-        print(f"Writing trades to {OUTPUT_PATH}")
-        print("CTRL + C to stop")
+    print(f"Writing rotated trade logs for {OUTPUT_PATH.name}")
+    print("CTRL + C to stop")
 
-        try:
-            while True:
-                health.set_connection_state("exchange", "connecting")
-                try:
-                    async with connect(
-                        WEBSOCKET_URL,
-                        open_timeout=15,
-                        close_timeout=5,
-                    ) as websocket:
-                        await websocket.send(json.dumps(subscription))
+    try:
+        while True:
+            health.set_connection_state("exchange", "connecting")
+            try:
+                async with connect(
+                    WEBSOCKET_URL,
+                    open_timeout=15,
+                    close_timeout=5,
+                ) as websocket:
+                    await websocket.send(json.dumps(subscription))
 
-                        async for raw_message in websocket:
-                            received_at = datetime.now(timezone.utc).isoformat()
-                            last_message_at = received_at
-                            rejected_before = rejections.count
-                            records = extract_trades(raw_message, received_at, SYMBOL, rejections, on_subscribed=on_subscribed,)
-                            health.record_exchange_rejections(rejections.count - rejected_before)
+                    async for raw_message in websocket:
+                        received_at = datetime.now(timezone.utc).isoformat()
+                        last_message_at = received_at
+                        rejected_before = rejections.count
+                        records = extract_trades(raw_message, received_at, SYMBOL, rejections, on_subscribed=on_subscribed,)
+                        health.record_exchange_rejections(rejections.count - rejected_before)
 
-                            try:
-                                for record in records:
-                                    output.write(json.dumps(record) + "\n")
-                                    trade_count += 1
-                                    health.record_collected()
-                            except OSError as error:
-                                raise RuntimeError(f"Failed to save trade to {OUTPUT_PATH}: {error}") from error
-                            
-                            if records:
-                                retry_delay = INITIAL_RETRY_DELAY
+                        try:
+                            for record in records:
+                                output.write(record)
+                                trade_count += 1
+                                health.record_collected()
+                        except (OSError, ValueError) as error:
+                            raise RuntimeError(f"Failed to save trade to {OUTPUT_PATH}: {error}") from error
 
-                            #print(f"\rCollector: valid records={trade_count:,} | " f"rejection events={rejections.count:,}", end="", flush=True,)
+                        if records:
+                            retry_delay = INITIAL_RETRY_DELAY
 
-                        raise ConnectionError("The exchange closed the connection.")
-                    
-                except (OSError, WebSocketException) as error:
-                    gaps.begin(reason=f"{type(error).__name__}: {error}", last_message_at=last_message_at,)
-                    health.set_connection_state("exchange", "retrying")
-                    print(f"\nConnection lost or unavailable: {error}. " f"Retrying in {retry_delay} secounds.", file=sys.stderr)
 
-                    await asyncio.sleep(retry_delay)
+                    raise ConnectionError("The exchange closed the connection.")
 
-                    retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)
-        finally:
-            health.set_connection_state("exchange", "stopped")
-            gaps.begin(reason="collector_stopped", last_message_at=last_message_at)
-            print(f"\n Collection ended. " f"Saved {trade_count:,} trades this run.")
+            except (OSError, WebSocketException) as error:
+                gaps.begin(reason=f"{type(error).__name__}: {error}", last_message_at=last_message_at,)
+                health.set_connection_state("exchange", "retrying")
+                print(f"\nConnection lost or unavailable: {error}. " f"Retrying in {retry_delay} seconds.", file=sys.stderr)
+
+                await asyncio.sleep(retry_delay)
+
+                retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)
+    finally:
+        health.set_connection_state("exchange", "stopped")
+        gaps.begin(reason="collector_stopped", last_message_at=last_message_at)
+        print(f"\n Collection ended. " f"Saved {trade_count:,} trades this run.")
 
 async def main() -> None:
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_PATH.touch(exist_ok=True)
 
     stop = threading.Event()
     health = IngestionHealth()
@@ -127,7 +126,7 @@ async def main() -> None:
         stop.set()
 
 if __name__ == "__main__":
-    try: 
+    try:
         asyncio.run(main())
     except KeyboardInterrupt:
         print("Stopped by user.")
