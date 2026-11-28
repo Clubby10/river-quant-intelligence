@@ -1,9 +1,8 @@
 """Replay saved Kracken trades into q in bounded batches,
 Skips exisiting trades and saves a snapshot after a successfuly replay
 """
-import json 
+
 from pathlib import Path
-from _collections_abc import Iterator
 from collections.abc import Iterator
 
 import pykx as kx
@@ -11,6 +10,7 @@ import pykx as kx
 from .q_writer import INSERT_TRADE, Q_HOST, Q_PORT
 from .trade_types import to_q_row
 from .rejections import RejectionLog
+from .log_rotation import list_log_files
 
 BATCH_SIZE = 1_000
 
@@ -32,6 +32,9 @@ def iter_batches(path: Path, batch_size: int, rejections: RejectionLog) -> Itera
             if not raw:
                 break
 
+            if not raw.endswith(b"\n"):
+                raise ValueError(f"Incomplete trailing record in {path} " f"at byte offset {offset}")
+
             if not raw.strip():
                 continue
 
@@ -48,6 +51,19 @@ def iter_batches(path: Path, batch_size: int, rejections: RejectionLog) -> Itera
 
     if batch:
         yield batch
+
+def iter_log_batches(base_path: Path, batch_size: int, rejections: RejectionLog,) -> Iterator[list[kx.List]]:
+    if batch_size < 1:
+        raise ValueError("Batch size must be atleast 1.")
+    
+    paths = list_log_files(base_path)
+
+    if not paths:
+        raise FileExistsError(f"No trade logs found for {base_path}")
+    
+    for path in paths:
+        print(f"Replaying {path.name}", flush=True)
+        yield from iter_batches(path, batch_size, rejections)
 
 def save_snapshot(connection: kx.SyncQConnection, path: Path) -> None:
     snapshot_path = path.resolve()
@@ -68,7 +84,7 @@ def main() -> None:
     with kx.SyncQConnection(host=Q_HOST, port=Q_PORT) as connection:
         before = connection("count trades").py()
 
-        for batch_number, batch in enumerate(iter_batches(INPUT_PATH, BATCH_SIZE, rejections), start=1):
+        for batch_number, batch in enumerate(iter_log_batches(INPUT_PATH, BATCH_SIZE, rejections), start=1):
             for row in batch:
                 inserted += connection(INSERT_TRADE, row).py()
                 processed += 1

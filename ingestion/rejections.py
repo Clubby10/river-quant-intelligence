@@ -6,14 +6,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .trade_validation import validate_trade
+from .log_rotation import DEFAULT_MAX_BYTES, RotatingJsonlWriter
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REJECTION_PATH = PROJECT_ROOT / "data" / "rejected" / "trades.jsonl"
 
 class RejectionLog:
-    def __init__(self, path: Path = REJECTION_PATH) -> None:
+    def __init__(self, path: Path = REJECTION_PATH, *, max_bytes: int = DEFAULT_MAX_BYTES) -> None:
         self.path = path
         self.count = 0
+        self._writer = RotatingJsonlWriter(path, max_bytes=max_bytes, allow_oversized=True)
 
     def write(self, raw: bytes, source: str, reason: str, *, offset: int | None = None, item_index: int | None = None) -> None:
         entry = {
@@ -27,11 +29,7 @@ class RejectionLog:
         }
 
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-
-            with self.path.open("a", encoding="utf-8") as output:
-                output.write(json.dumps(entry, allow_nan=False) + "\n")
-
+            self._writer.write(entry)
         except OSError as error:
             raise RuntimeError(f"Could not write rejection log {self.path}: {error}") from error
         

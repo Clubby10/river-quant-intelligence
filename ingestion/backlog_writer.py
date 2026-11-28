@@ -11,6 +11,7 @@ from .q_writer import INSERT_TRADE, Q_HOST, Q_PORT
 from .trade_types import to_q_row
 from .rejections import RejectionLog
 from .health import IngestionHealth
+from .log_rotation import follow_log_lines
 
 from pathlib import Path
 from time import monotonic
@@ -38,33 +39,26 @@ def is_connection_failure(error: Exception) -> bool:
 def follow_file(connection: kx.SyncQConnection, path: Path, stop: threading.Event, health: IngestionHealth,) -> None:
     rejections = RejectionLog()
 
-    with path.open("rb") as source:
-        while not stop.is_set():
-            position = source.tell()
-            line = source.readline()
+    for source_path, position, stream_offset, line in follow_log_lines(path, stop, POLL_INTERVAL):
+    
+        if stop.is_set():
+            break
 
-            if not line or not line.endswith(b"\n"):
-                source.seek(position)
-                stop.wait(POLL_INTERVAL)
-                continue
+        if not line.strip():
+            health.record_writer_progress(stream_offset, "blank")
+            continue
 
-            end_offset = source.tell()
+        record = rejections.parse(line, source_path, position)
 
-            if not line.strip():
-                health.record_writer_progress(end_offset, "blank")
-                continue
+        if record is None:
+            health.record_writer_progress(stream_offset, "rejected")
+            continue
+        
+        row = to_q_row(record)
+        inserted = connection(INSERT_TRADE, row).py()
 
-            record = rejections.parse(line, path, position)
-
-            if record is None:
-                health.record_writer_progress(end_offset, "rejected")
-                continue
-            
-            row = to_q_row(record)
-            inserted = connection(INSERT_TRADE, row).py()
-
-            outcome = "inserted" if inserted else "duplicate"
-            health.record_writer_progress(end_offset, outcome)
+        outcome = "inserted" if inserted else "duplicate"
+        health.record_writer_progress(stream_offset, outcome)
             
 def _run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event, health: IngestionHealth) -> None:
     retry_delay = INITIAL_RETRY_DELAY
@@ -87,10 +81,9 @@ def _run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event, he
             
         except (OSError, QError, RuntimeError) as error:
             if not is_connection_failure(error):
-                if not is_connection_failure(error):
-                    raise
+                raise
 
-                health.set_connection_state("database", "retrying")
+            health.set_connection_state("database", "retrying")
                 
             if stop.is_set():
                 print(f"\nWriter stopped without saving a new snapshot: {error}. " "Recorded trades reamin in JSONL.", flush=True)

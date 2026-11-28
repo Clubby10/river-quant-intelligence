@@ -8,6 +8,8 @@ from time import monotonic
 from typing import Literal
 from pathlib import Path
 
+from .log_rotation import list_log_files
+
 @dataclass
 class HealthSnapshot:
     collected: int = 0 
@@ -16,7 +18,7 @@ class HealthSnapshot:
     exchange_rejected: int = 0
     writer_rejected: int = 0
 
-    writer_offset: int = 0
+    writer_offset: int = 0 # completed byte position across ALL log files
 
     exchange_state: str = "starting"
     database_state: str = "starting"
@@ -112,8 +114,8 @@ async def report_health(health: IngestionHealth, source: Path, interval: float =
         
         rate = (snapshot.collected - previous_collected) / elapsed
 
-        file_size = source.stat().st_size
-        remaining_bytes = max(0, file_size - snapshot.writer_offset)
+        total_bytes = sum(path.stat().st_size for path in list_log_files(source))
+        remaining_bytes = max(0, total_bytes - snapshot.writer_offset)
 
         last_trade = ("never" if snapshot.last_trade_at is None else f"{now - snapshot.last_trade_at:.1f}s ago")
 
