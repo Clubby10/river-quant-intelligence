@@ -15,7 +15,7 @@ class RejectionLog:
     def __init__(self, path: Path = REJECTION_PATH, *, max_bytes: int = DEFAULT_MAX_BYTES) -> None:
         self.path = path
         self.count = 0
-        self._writer = RotatingJsonlWriter(path, max_bytes=max_bytes)
+        self._writer = RotatingJsonlWriter(path, max_bytes=max_bytes, allow_oversized=True)
 
     def write(self, raw: bytes, source: str, reason: str, *, offset: int | None = None, item_index: int | None = None) -> None:
         entry = {

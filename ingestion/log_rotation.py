@@ -37,12 +37,13 @@ def list_log_files(base_path: Path) -> list[Path]:
     return files
 
 class RotatingJsonlWriter:
-    def __init__(self, base_path: Path, max_bytes: int = DEFAULT_MAX_BYTES) -> None:
+    def __init__(self, base_path: Path, max_bytes: int = DEFAULT_MAX_BYTES, *, allow_oversized: bool = False,) -> None:
         if max_bytes < 1:
             raise ValueError("Maximum file size must be positive.")
         
         self.base_path = base_path
         self.max_bytes = max_bytes
+        self.allow_oversized = allow_oversized
         self.base_path.parent.mkdir(parents=True, exist_ok=True)
 
         segments = [path for path in list_log_files(base_path) if path != base_path]
@@ -72,10 +73,10 @@ class RotatingJsonlWriter:
     def write(self, record: dict) -> None:
         payload = (json.dumps(record, allow_nan=False) + "\n").encode("utf-8")
 
-        if len(payload) > self.max_bytes:
+        if len(payload) > self.max_bytes and not self.allow_oversized:
             raise ValueError(f"Record needs {len(payload)} bytes, " f"exceeding the {self.max_bytes}-byte limit.")
         
-        if self._size + len(payload) > self.max_bytes:
+        if self._size and self._size + len(payload) > self.max_bytes:
             self._index += 1
             self._path = self._segment_path()
             self._size = 0
