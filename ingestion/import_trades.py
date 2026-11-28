@@ -59,7 +59,7 @@ def iter_log_batches(base_path: Path, batch_size: int, rejections: RejectionLog,
     paths = list_log_files(base_path)
 
     if not paths:
-        raise FileExistsError(f"No trade logs found for {base_path}")
+        raise FileNotFoundError(f"No trade logs found for {base_path}")
     
     for path in paths:
         print(f"Replaying {path.name}", flush=True)
