@@ -19,6 +19,7 @@ from .backlog_writer import run_writer
 from .exchange_messages import extract_trades
 from .rejections import RejectionLog
 from .health import IngestionHealth, report_health
+from .exchange_gaps import ExchangeGapTracker
 
 WEBSOCKET_URL = "wss://ws.kraken.com/v2"
 SYMBOL = "BTC/USD"
@@ -29,6 +30,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_PATH = PROJECT_ROOT / "data" / "raw" / f"{CRYPTO.lower()}_{CURRENCY.lower()}_trades.jsonl"
 SNAPSHOT_PATH = PROJECT_ROOT / "data" / "trades"
 EXCHANGE_REJECTION_PATH = (PROJECT_ROOT / "data" / "rejected" / "exchange_messages.jsonl")
+GAP_PATH = PROJECT_ROOT / "data" / "gaps" / "exchange_gaps.jsonl"
 
 INITIAL_RETRY_DELAY = 1
 MAX_RETRY_DELAY = 30
@@ -38,6 +40,14 @@ async def collect_trades(health: IngestionHealth) -> None:
     trade_count = 0
     retry_delay = INITIAL_RETRY_DELAY
     rejections = RejectionLog(EXCHANGE_REJECTION_PATH)
+    gaps = ExchangeGapTracker(GAP_PATH, SYMBOL)
+    last_message_at: str | None = None
+
+    gaps.begin("collector_started")
+
+    def on_subscribed() -> None:
+        gaps.mark_restored()
+        health.set_connection_state("exchange", "connected")
 
     subscription = {
         "method": "subscribe",
@@ -61,13 +71,13 @@ async def collect_trades(health: IngestionHealth) -> None:
                         open_timeout=15,
                         close_timeout=5,
                     ) as websocket:
-                        health.set_connection_state("exchange", "connected")
                         await websocket.send(json.dumps(subscription))
 
                         async for raw_message in websocket:
                             received_at = datetime.now(timezone.utc).isoformat()
+                            last_message_at = received_at
                             rejected_before = rejections.count
-                            records = extract_trades(raw_message, received_at, SYMBOL, rejections,)
+                            records = extract_trades(raw_message, received_at, SYMBOL, rejections, on_subscribed=on_subscribed,)
                             health.record_exchange_rejections(rejections.count - rejected_before)
 
                             try:
@@ -86,6 +96,7 @@ async def collect_trades(health: IngestionHealth) -> None:
                         raise ConnectionError("The exchange closed the connection.")
                     
                 except (OSError, WebSocketException) as error:
+                    gaps.begin(reason=f"{type(error).__name__}: {error}", last_message_at=last_message_at,)
                     health.set_connection_state("exchange", "retrying")
                     print(f"\nConnection lost or unavailable: {error}. " f"Retrying in {retry_delay} secounds.", file=sys.stderr)
 
@@ -94,6 +105,7 @@ async def collect_trades(health: IngestionHealth) -> None:
                     retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)
         finally:
             health.set_connection_state("exchange", "stopped")
+            gaps.begin(reason="collector_stopped", last_message_at=last_message_at)
             print(f"\n Collection ended. " f"Saved {trade_count:,} trades this run.")
 
 async def main() -> None:

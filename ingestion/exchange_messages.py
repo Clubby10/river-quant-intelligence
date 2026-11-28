@@ -2,6 +2,7 @@
 
 import json
 from decimal import Decimal
+from collections.abc import Callable
 
 from .rejections import RejectionLog
 from .trade_validation import validate_trade
@@ -33,8 +34,8 @@ def normalize_trade(trade:object, received_at: str) -> dict:
 
     return record
 
-def extract_trades(raw_meassge: str | bytes, received_at: str, expected_symbol: str, rejections: RejectionLog) -> list[dict]:
-    raw = (raw_meassge.encode("utf-8") if isinstance(raw_meassge, str) else raw_meassge)
+def extract_trades(raw_message: str | bytes, received_at: str, expected_symbol: str, rejections: RejectionLog, *, on_subscribed: Callable[[], None] | None = None,) -> list[dict]:
+    raw = (raw_message.encode("utf-8") if isinstance(raw_message, str) else raw_message)
 
     try:
         message = json.loads(raw.decode("utf-8"), parse_float=Decimal, parse_constant=reject_json_constant,)
@@ -55,6 +56,9 @@ def extract_trades(raw_meassge: str | bytes, received_at: str, expected_symbol: 
 
             if not isinstance(result, dict) or result.get("channel") != "trade" or result.get("symbol") != expected_symbol:
                 raise ValueError("Unexpected subscription response.")
+            
+            if on_subscribed is not None:
+                on_subscribed()
             
             print(f"\nSubscribed to {expected_symbol}.", flush=True)
             return []
