@@ -68,7 +68,7 @@ async def collect_trades(health: IngestionHealth) -> None:
                             received_at = datetime.now(timezone.utc).isoformat()
                             rejected_before = rejections.count
                             records = extract_trades(raw_message, received_at, SYMBOL, rejections,)
-                            health.record_exchange_rejections = (rejections.count - rejected_before)
+                            health.record_exchange_rejections(rejections.count - rejected_before)
 
                             try:
                                 for record in records:
