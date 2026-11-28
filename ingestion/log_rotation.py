@@ -71,6 +71,9 @@ class RotatingJsonlWriter:
         return self.base_path.with_name(f"{self.base_path.stem}.{self._index:08d}" f"{self.base_path.suffix}")
     
     def write(self, record: dict) -> None:
+        if not isinstance(record, dict):
+            raise TypeError("RotatingJsonlWriter.write() expects a dictionary.")
+
         payload = (json.dumps(record, allow_nan=False) + "\n").encode("utf-8")
 
         if len(payload) > self.max_bytes and not self.allow_oversized:
