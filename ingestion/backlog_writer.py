@@ -87,10 +87,9 @@ def _run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event, he
             
         except (OSError, QError, RuntimeError) as error:
             if not is_connection_failure(error):
-                if not is_connection_failure(error):
-                    raise
+                raise
 
-                health.set_connection_state("database", "retrying")
+            health.set_connection_state("database", "retrying")
                 
             if stop.is_set():
                 print(f"\nWriter stopped without saving a new snapshot: {error}. " "Recorded trades reamin in JSONL.", flush=True)
