@@ -51,7 +51,7 @@
         (1j;boundary`day;boundary`logCount;boundary`logPath;
          rowCount;checksums;symbols);
          
-    (.Q.dd[partitionPath;`$"rollover$"]) set manifest;
+    (.Q.dd[tablePath;`$".rollover"]) set manifest;
     
     manifest
     };
@@ -84,4 +84,81 @@
     .history.saveReady[stageName;snapshot`boundary;verified];
     
     `day`path`rows!(day;.Q.dd[.history.root;stageName];verified)
+    };
+
+/ Verify persisted data before publication or a publication retry
+.history.checkReady:{[partitionName;day]
+    partitionPath:.Q.dd[.history.root;partitionName];
+    manifest:get .Q.dd[.Q.dd[partitionPath;`trades];`$".rollover"];
+
+    if[not 1j~manifest`version;
+        '"Unsupported rollover manifest version"];
+    if[not day~manifest`day;
+        '"Manifest date does not match partition"];
+
+    files:`.d`eventTime`receiveTime`sym`price`size`tradeId;
+    if[not files~key manifest`checksums;
+        '"Unexpected manifest file list"];
+
+    tablePath:.Q.dd[partitionPath;`trades];
+    paths:.Q.dd[tablePath;] each files;
+    checksums:files!{md5 "c"$read1 x} each paths;
+
+    if[not checksums~manifest`checksums;
+        '"Partition checksum mismatch"];
+
+    symbols:get .Q.dd[.history.root;`sym];
+    if[not (manifest`symbols)~(count manifest`symbols)#symbols;
+        '"Historical symbol enumeration has changed"];
+
+    sym::symbols;
+    saved:get .Q.dd[tablePath;`];
+
+    if[not (manifest`rows)~count saved;
+        '"Partition row count mismatch"];
+
+    manifest
+    };
+
+/ Rename within the HDB root and restore the working dir
+.history.renamePartition:{[sourceName; targetName]
+    previous:system "cd";
+    system "cd ",1_string .history.root;
+    
+    @[system;"r ",string[sourceName]," ",string targetName;
+        {[directory;error]
+            system "cd ",directory;
+            'error
+            }[previous;]];
+            
+    system "cd ",previous;
+    };
+
+/ Publish a verified partition, or verify an already-published retry
+.history.publishDay:{[day]
+    if[not -14h=type day; '"Expected a date atom"];
+    if[null day; '"Date must not be null"];
+    if[day>=.z.d; '"Choose a completed UTC day"];
+
+    dateName:`$string day;
+    stageName:`$string[day],"$";
+
+    entries:key .history.root;
+    staged:stageName in entries;
+    published:dateName in entries;
+
+    if[staged & published;
+        '"Both staged and published partitions exist; inspect before retrying"];
+    if[not staged|published;
+        '"No staged or published partition exists"];
+
+    partitionName:$[published;dateName;stageName];
+    manifest:.history.checkReady[partitionName;day];
+
+    if[not published;
+        .history.renamePartition[stageName;dateName]];
+
+    `state`day`path`rows`logCount!
+        (`published;day;.Q.dd[.history.root;dateName];
+         manifest`rows;manifest`logCount)
     };
