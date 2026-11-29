@@ -2,7 +2,7 @@
 \l q/journal.q
 
 / File location and expected scalar types in schema order
-.tp.logPath:`:data/tp/trades.log;
+.tp.logPath:hsym `$ (system "cd"), "/data/tp/trades.log"
 .tp.expectedTypes:-12 -12 -11 -9 -9 -7h;
 
 / Validate, log, then publish a trade update
@@ -11,7 +11,8 @@
         '"Invalid trade row types"];
         
     .rqi.appendTrade[.tp.logHandle;row];
-    .tp.publicTrade[row];
+    .tp.logCount+:1;
+    .tp.publishTrade[row];
     
     1b
     };
@@ -20,18 +21,35 @@
 if[not `trades.log in key `:data/tp;
     .tp.logPath set()];
 
-.tp.logHandle:hopen .tp.logPath;
+/ Initialize or reopen the journal and recover its message count
+.tp.openJournal:{[]
+    if[not `trades.log in key `:data/tp;
+        .tp.logPath set ()];
+
+    .tp.logCount:-11!(-2;.tp.logPath);
+
+    if[not -7h=type .tp.logCount;
+        '"Journal has an invalid tail; recovery required"];
+
+    .tp.logHandle:hopen .tp.logPath;
+    ::
+    };
+
+@[.tp.openJournal;::;{[error]
+    -2 "Ticketplant startup failed: ",error;
+    exit 1
+    }];
 
 / Connectiosn that should receive future trade updates
 .tp.subscribers:`int$();
 
-/ Register the connection making this request 
+/ Register the caller and return its replay bound 
 .tp.subscribe:{[]
     if[0=.z.w; '"Subscribe through an IPC connection"];
     
     .tp.subscribers:distinct .tp.subscribers,.z.w;
     
-    1b
+    (.tp.logCount;.tp.logPath)
     };
 
 / Remove a connection from a subscriber list
@@ -59,7 +77,7 @@ if[not `trades.log in key `:data/tp;
     };
 
 / Send the update to each registered subscribers
-.tp.publicTrade:{[row]
+.tp.publishTrade:{[row]
     .tp.sendTrade[;row] each .tp.subscribers;
     ::
     };
