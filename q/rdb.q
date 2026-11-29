@@ -14,6 +14,7 @@
 / Only one rollover snapshot may be pending or ready at a time
 .rdb.boundary:`state`day`logCount`logPath!(`idle;0Nd;0Nj;`);
 .rdb.frozenTrades:0#trades;
+.rdb.lastCompleted:();
 
 / Capture the completed day when it ordered TP marker arrived
 .rdb.freezeDay:{[day;logCount; logPath]
@@ -65,6 +66,35 @@
         '"Requested date does not match frozen snapshot"];
         
     .rdb.frozenTrades
+    };
+
+/ Release a snapshot after the exporter confirms publication
+.rdb.completeDay:{[receipt]
+    if[not 99h=type receipt;
+        '"Expected a completion dictionary"];
+    if[not `day`logCount`logPath`rows~key receipt;
+        '"Unexpected completion fields"];
+
+    if[`idle=.rdb.boundary`state;
+        if[receipt~.rdb.lastCompleted; :receipt];
+        '"No matching rollover is active"];
+
+    if[not `ready=.rdb.boundary`state;
+        '"Rollover snapshot is not ready"];
+
+    expected:`day`logCount`logPath`rows!
+        (.rdb.boundary`day;.rdb.boundary`logCount;
+         .rdb.boundary`logPath;count .rdb.frozenTrades);
+
+    if[not receipt~expected;
+        '"Completion does not match active snapshot"];
+
+    .rdb.lastCompleted:receipt;
+    .rdb.frozenTrades:0#trades;
+    .rdb.boundary:`state`day`logCount`logPath!
+        (`idle;0Nd;0Nj;`);
+
+    receipt
     };
 
 / Subscribe, replay the captured journal prefix, then accept live updates

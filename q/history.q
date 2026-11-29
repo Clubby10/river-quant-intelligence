@@ -162,3 +162,33 @@
         (`published;day;.Q.dd[.history.root;dateName];
          manifest`rows;manifest`logCount)
     };
+
+/ Verify publication before asking the RDB to release its snapshot
+.history.completeDay:{[day]
+    if[not -14h=type day; '"Expected a date atom"];
+    if[null day; '"Date must not be null"];
+    if[day>=.z.d; '"Choose a completed UTC day"];
+
+    dateName:`$string day;
+    stageName:`$string[day],"$";
+    entries:key .history.root;
+
+    if[not dateName in entries;
+        '"Partition has not been published"];
+    if[stageName in entries;
+        '"Staging directory still exists; inspect before completion"];
+
+    manifest:.history.checkReady[dateName;day];
+    receipt:`day`logCount`logPath`rows#manifest;
+
+    connection:hopen `:localhost:5001;
+
+    result:@[connection;(`.rdb.completeDay;receipt);
+        {[h;error]
+            @[hclose;h;{::}];
+            'error
+            }[connection;]];
+
+    hclose connection;
+    result
+    };
