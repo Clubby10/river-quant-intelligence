@@ -74,10 +74,8 @@
     snapshot:.history.readSnapshot[day];
     trades::snapshot`rows;
     
-    if[0=count trades; '"No trades for this date"];
-    
     trades::`sym`eventTime`tradeId xasc trades;
-    
+        
     .Q.dpft[.history.root;stageName;`sym;`trades];
     
     verified:.history.verifyStage[stageName;trades];
