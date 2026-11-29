@@ -2,18 +2,21 @@
 .history.root:hsym `$ (system "cd"),"/data/hdb";
 
 / Read a snapshot of one UTC event date from the RDB
-.history.readDay:{[day]
+.history.readSnapshot:{[day]
     connection:hopen `:localhost:5001;
     
-    rows:@[connection;
-        (`.rdb.readFrozenDay;day);
+    snapshot:@[connection;
+        ({[d]
+            rows:.rdb.readFrozenDay[d];
+            `boundary`rows!(.rdb.boundary;rows)
+            };day);
         {[h;error]
             @[hclose;h;{::}];
             'error
             }[connection;]];
             
     hclose connection;
-    rows
+    snapshot
     };
 
 / Read back a staged table and compare every value with its source
@@ -33,6 +36,26 @@
     count saved
     };
 
+/ Persist the boundary and checksums after succesful verification
+.history.saveReady:{[stageName;boundary;rowCount]
+    partitionPath:.Q.dd[.history.root;stageName];
+    tablePath:.Q.dd[partitionPath;`trades];
+    
+    files:`.d`eventTime`receiveTime`sym`price`size`tradeId;
+    paths:.Q.dd[tablePath;] each files;
+    checksums:files!{md5 "c"$read1 x} each paths;
+    
+    symbols:get .Q.dd[.history.root;`sym];
+    
+    manifest:`version`day`logCount`logPath`rows`checksums`symbols!
+        (1j;boundary`day;boundary`logCount;boundary`logPath;
+         rowCount;checksums;symbols);
+         
+    (.Q.dd[partitionPath;`$"rollover$"]) set manifest;
+    
+    manifest
+    };
+
 / Stafe one completed day without publishing it to the HDB
 .history.stageDay:{[day]
     if[not -14h=type day; '"Expected a date atom"];
@@ -48,7 +71,8 @@
     if[stageName in key .history.root;
         '"Staging directory already exists; inspect before retrying"];
         
-    trades::.history.readDay[day];
+    snapshot:.history.readSnapshot[day];
+    trades::snapshot`rows;
     
     if[0=count trades; '"No trades for this date"];
     
@@ -57,6 +81,7 @@
     .Q.dpft[.history.root;stageName;`sym;`trades];
     
     verified:.history.verifyStage[stageName;trades];
+    .history.saveReady[stageName;snapshot`boundary;verified];
     
     `day`path`rows!(day;.Q.dd[.history.root;stageName];verified)
     };
