@@ -11,6 +11,62 @@
         ::
         };
 
+/ Only one rollover snapshot may be pending or ready at a time
+.rdb.boundary:`state`day`logCount`logPath!(`idle;0Nd;0Nj;`);
+.rdb.frozenTrades:0#trades;
+
+/ Capture the completed day when it ordered TP marker arrived
+.rdb.freezeDay:{[day;logCount; logPath]
+    if[.z.w<>.rdb.tp;
+        '"Boundary marker must come from the tickerplant"];
+        
+    if[not `pending=.rdb.boundary`state;
+        '"No boundary request is pending"];
+    
+    if[day<>.rdb.boundary`day;
+        '"Boundary datemismatch"];
+        
+    .rdb.frozenTrades:select from trades where (`date$eventTime)=day;
+    
+    .rdb.boundary:`state`day`logCount`logPath!
+        (`ready;day;logCount;logPath);
+        
+    ::
+    };
+
+/ Request a boundary, preserving any exisitng request for the same day
+.rdb.beginDay:{[day]
+    if[not -14h=type day; '"Expected a date atom"];
+    if[null day; '"Date must not be null"];
+    if[day>=.z.d; '"Choose a completed UTC day"];
+    
+    if[not `idle=.rdb.boundary`state;
+        if[day<>.rdb.boundary`day;
+            '"Another rollover day is already active"];
+        :.rdb.boundary];
+        
+    .rdb.boundary:`state`day`logCount`logPath!
+        (`pending;day;0Nj;`);
+        
+    @[.rdb.tp;(`.tp.requestBoundary;day);{[error]
+        .rdb.boundary[`state]:`error;
+        'error
+        }];
+        
+    .rdb.boundary
+    };
+
+/ Supply only a ready, froen snapshot to the historical exporter
+.rdb.readFrozenDay:{[day]
+    if[not `ready=.rdb.boundary`state;
+        '"Rollover snapshot is not ready"];
+        
+    if[day<>.rdb.boundary`day;
+        '"Requested date does not match frozen snapshot"];
+        
+    .rdb.frozenTrades
+    };
+
 / Subscribe, replay the captured journal prefix, then accept live updates
 .rdb.start:{[]
     .rdb.tp:hopen `:localhost:5010;

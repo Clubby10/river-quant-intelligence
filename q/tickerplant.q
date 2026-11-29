@@ -77,3 +77,17 @@
     .tp.sendTrade[;row] each .tp.subscribers;
     ::
     };
+
+/ Queue a rollover market on the requesting subscriber update stream
+.tp.requestBoundary:{[day]
+    if[not .z.w in .tp.subscribers;
+        '"Boundary requests require a registered subscriber"];
+        
+    if[not -14h=type day; '"Expected a date atom"];
+    if[null day; '"Date must not be null"];
+    if[day>=.z.d; '"Choose a completed UTC day"];
+    
+    (neg .z.w)(`.rdb.freezeDay;day;.tp.logCount;.tp.logPath);
+    
+    1b
+    };

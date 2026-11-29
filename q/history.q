@@ -6,7 +6,7 @@
     connection:hopen `:localhost:5001;
     
     rows:@[connection;
-        ({[d] select from trades where (`date$eventTime)=d}; day);
+        (`.rdb.readFrozenDay;day);
         {[h;error]
             @[hclose;h;{::}];
             'error
