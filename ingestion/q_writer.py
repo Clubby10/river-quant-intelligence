@@ -11,12 +11,7 @@ from .trade_types import to_q_row
 Q_HOST = "localhost"
 Q_PORT = 5001
 
-INSERT_TRADE = (
-    "{[r] "
-    "if[any ((trades`sym)=r 2)&((trades`tradeId)=r 5); :0j]; "
-    "`trades insert r; "
-    "1j}"
-)
+INSERT_TRADE = ".rqi.insertTrade"
 
 class QWriter:
     def __init__(self, connection: kx.AsyncQConnection) -> None:

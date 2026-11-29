@@ -241,12 +241,18 @@ def test_health_concurrency_reconnects_and_snapshot_copy():
 def qdb():
     from pathlib import Path
     import pykx as kx
+
     if not kx.licensed:
         pytest.skip("Embedded q license required for real-q integration tests")
-    schema = Path(__file__).resolve().parents[1] / "q" / "schema.q"
-    kx.q(schema.read_text())
-    yield kx.q
-    kx.q("trades:0#trades")
+
+    q_directory = Path(__file__).resolve().parents[1] / "q"
+    kx.q((q_directory / "schema.q").read_text())
+    kx.q((q_directory / "updates.q").read_text())
+
+    try:
+        yield kx.q
+    finally:
+        kx.q("trades:0#trades")
 
 
 @pytest.fixture(autouse=True)
