@@ -1,7 +1,7 @@
 \l q/schema.q
 \l q/updates.q
 
-.rdp.tp:0Ni;
+.rdb.tp:0Ni;
 
 / Stop if the ticketplant connect is lost
 .z.pc:{[handle]

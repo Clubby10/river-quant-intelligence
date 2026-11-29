@@ -17,10 +17,6 @@
     1b
     };
 
-/ Initialize the journal only on its first start
-if[not `trades.log in key `:data/tp;
-    .tp.logPath set()];
-
 / Initialize or reopen the journal and recover its message count
 .tp.openJournal:{[]
     if[not `trades.log in key `:data/tp;
