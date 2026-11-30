@@ -9,4 +9,4 @@ if [[ ! -f data/hdb/sym ]]; then
     exit 1
 fi
 
-exec q data/hdb -p 5012
+exec q q/hdb.q -p 5012

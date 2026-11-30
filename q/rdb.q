@@ -1,5 +1,6 @@
 \l q/schema.q
 \l q/updates.q
+\l q/archive.q
 
 .rdb.tp:0Ni;
 
@@ -14,7 +15,7 @@
 / Only one rollover snapshot may be pending or ready at a time
 .rdb.boundary:`state`day`logCount`logPath!(`idle;0Nd;0Nj;`);
 .rdb.frozenTrades:0#trades;
-.rdb.lastCompleted:();
+.rdb.completedReceipts:();
 
 / Capture the completed day when it ordered TP marker arrived
 .rdb.freezeDay:{[day;logCount; logPath]
@@ -40,6 +41,9 @@
     if[not -14h=type day; '"Expected a date atom"];
     if[null day; '"Date must not be null"];
     if[day>=.z.d; '"Choose a completed UTC day"];
+
+    if[day in {x`day} each .rdb.completedReceipts;
+        '"Date is already archived"];
     
     if[not `idle=.rdb.boundary`state;
         if[day<>.rdb.boundary`day;
@@ -76,7 +80,7 @@
         '"Unexpected completion fields"];
 
     if[`idle=.rdb.boundary`state;
-        if[receipt~.rdb.lastCompleted; :receipt];
+        if[any receipt~/:.rdb.completedReceipts; :receipt];
         '"No matching rollover is active"];
 
     if[not `ready=.rdb.boundary`state;
@@ -89,7 +93,16 @@
     if[not receipt~expected;
         '"Completion does not match active snapshot"];
 
-    .rdb.lastCompleted:receipt;
+    archivedKeys:select sym,tradeId from .rdb.frozenTrades;
+    liveKeys:select sym,tradeId from trades;
+
+    remaining:trades where not liveKeys in archivedKeys;
+    remembered:distinct .rqi.archivedKeys,archivedKeys;
+
+    .rqi.archivedKeys:remembered;
+    trades::remaining;
+
+    .rdb.completedReceipts,:enlist receipt;
     .rdb.frozenTrades:0#trades;
     .rdb.boundary:`state`day`logCount`logPath!
         (`idle;0Nd;0Nj;`);
@@ -97,8 +110,51 @@
     receipt
     };
 
+/ Rebuild archive exclusion from verified published partitions
+.rdb.restoreArchives:{[]
+    entries:key .archive.root;
+    dates:"D"$string each entries;
+
+    published:entries where not null dates;
+    days:dates where not null dates;
+
+    archived:select sym, tradeId from 0#trades;
+    receipts:();
+
+    i:0;
+    do[count published;
+        day:days i;
+        name:published i;
+
+        if[not name~`$string day;
+            '"Unexpected historical partiton name"];
+
+        manifest:.archive.checkReady[name;day];
+
+        tablePath:.Q.dd[
+            .Q.dd[.Q.dd[.archive.root;name];`trades];
+            `];
+
+        saved:get tablePath;
+        identities:select sym, tradeId from saved;
+        identities:update sym:value sym from identities;
+
+        archived:archived,identities;
+        receipts,:enlist `day`logCount`logPath`rows#manifest;
+
+
+        i+:1];
+
+    .rqi.archivedKeys:distinct archived;
+    .rdb.completedReceipts:receipts;
+
+    count .rqi.archivedKeys
+    };
+
 / Subscribe, replay the captured journal prefix, then accept live updates
 .rdb.start:{[]
+    .rdb.restoreArchives[];
+
     .rdb.tp:hopen `:localhost:5010;
     .rdb.recovery:.rdb.tp ".tp.subscribe[]";
 
