@@ -5,4 +5,16 @@ trades:([]
     price:`float$();
     size:`float$();
     tradeId:`long$()
-    )
+    );
+
+quotes:([]
+    eventTime:`timestamp$();
+    receiveTime:`timestamp$();
+    sym:`symbol$();
+    bid:`float$();
+    bidSize:`float$();
+    ask:`float$();
+    askSize:`float$();
+    quoteId:`guid$();
+    isSnapshot:`boolean$()
+    );

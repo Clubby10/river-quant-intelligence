@@ -2,6 +2,7 @@
 \l q/journal.q
 \l q/tp_journals.q
 \l q/tp_retention.q
+\l q/quote_validation.q
 
 / File location and expected scalar types in schema order
 .tp.expectedTypes:-12 -12 -11 -9 -9 -7h;
@@ -94,5 +95,40 @@
     
     (neg .z.w)(`.rdb.freezeDay;day;.tp.logCount;.tp.logPath);
     
+    1b
+    };
+
+/ Send a quote update, removing subscribers whose send fails
+.tp.sendQuote:{[handle;row]
+    .[{[h;r] (neg h)(`.rqi.insertQuote;r); ::};
+      (handle;row);
+      {[h;error]
+          .tp.removeSubscriber[h];
+          @[hclose;h;{::}];
+          -1 "Removed subscriber ",string[h],": ",error;
+          ::
+          }[handle;]];
+    ::
+    };
+
+/ Publish quotes through the existing subscriber connections
+.tp.publishQuote:{[row]
+    .tp.sendQuote[;row] each .tp.subscribers;
+    ::
+    };
+
+/ Validate, journal, then publish
+.tp.acceptQuote:{[row]
+    .rqi.validateQuote[row];
+
+    @[.tp.ensureJournalDay;::;{[error]
+        -2 "Tickerplant journal switch failed: ",error;
+        exit 1
+        }];
+
+    .rqi.appendQuote[.tp.logHandle;row];
+    .tp.logCount+:1;
+    .tp.publishQuote[row];
+
     1b
     };

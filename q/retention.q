@@ -1,3 +1,5 @@
+\l q/quote_validation.q
+
 .retention.logRoot:hsym `$ (system "cd"),"/data/tp";
 .retention.nextCheck:.z.p;
 .retention.lastError:"";
@@ -48,8 +50,15 @@
 .retention.inspect:{[message]
     if[not 0h=type message;
         '"Unexpected journal record"];
+
     if[2<>count message;
         '"Unexpected journal record length"];
+
+    if[`.rqi.insertQuote~first message;
+        .rqi.validateQuote[message 1];
+        .retention.covered:0b;
+        : ::];
+
     if[not `.rqi.insertTrade~first message;
         '"Unsupported journal instruction"];
 

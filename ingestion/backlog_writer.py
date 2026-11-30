@@ -60,7 +60,7 @@ def follow_file(connection: kx.SyncQConnection, path: Path, stop: threading.Even
         check_acknowledgement(result)
         health.record_writer_progress(stream_offset, "accepted")
 
-def _run_writer(input_path: Path, stop: threading.Event, health: IngestionHealth) -> None:
+def _run_writer(input_path: Path, stop: threading.Event, health: IngestionHealth, *, follow=None) -> None:
     retry_delay = INITIAL_RETRY_DELAY
 
     while not stop.is_set():
@@ -73,9 +73,10 @@ def _run_writer(input_path: Path, stop: threading.Event, health: IngestionHealth
                 health.set_connection_state("database", "connected")
                 print(f"\nWriter connected to tickerplant. Active journal entries: {journal_count:,}. Replaying the log.", flush=True)
 
-                follow_file(connection, input_path, stop, health)
+                follower = follow_file if follow is None else follow
+                follower(connection, input_path, stop, health)
 
-                print("\nWriter stopped. Recorded trades remain in JSONL.", flush=True)
+                print("\nWriter stopped. Recorded events remain in JSONL.", flush=True)
                 return
 
         except (OSError, QError, RuntimeError) as error:
@@ -98,9 +99,9 @@ def _run_writer(input_path: Path, stop: threading.Event, health: IngestionHealth
 
             retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)
 
-def run_writer(input_path: Path, stop: threading.Event, health: IngestionHealth,) -> None:
+def run_writer(input_path: Path, stop: threading.Event, health: IngestionHealth, *, follow=None) -> None:
     try:
-        _run_writer(input_path, stop, health)
+        _run_writer(input_path, stop, health, follow=follow,)
     finally:
         health.set_connection_state("database", "stopped")
         kx.core.m9()

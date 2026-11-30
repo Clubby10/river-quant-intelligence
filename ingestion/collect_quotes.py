@@ -16,6 +16,7 @@ from .health import IngestionHealth
 from .log_rotation import DEFAULT_MAX_BYTES, RotatingJsonlWriter
 from .quote_messages import extract_quotes
 from .rejections import RejectionLog
+from .log_rotation import (DEFAULT_MAX_BYTES, RotatingJsonlWriter, list_log_files)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -126,10 +127,7 @@ async def collect_quotes(health: IngestionHealth) -> None:
         gaps.begin(reason="quote_collector_stopped", last_message_at=last_quote_at,)
         print(f"Quote collection ended. Saved {quote_count:,} observations.", flush=True,)
 
-async def report_quote_health(
-    health: IngestionHealth,
-    interval: float = 5.0,
-) -> None:
+async def report_quote_health( health: IngestionHealth, interval: float = 5.0,) -> None:
     if interval <= 0:
         raise ValueError("Reporting interval must be positive.")
 
@@ -145,12 +143,20 @@ async def report_quote_health(
 
         last_quote = ("never" if snapshot.last_trade_at is None else f"{now - snapshot.last_trade_at:.1f}s ago")
 
+        total_bytes = sum(path.stat().st_size for path in list_log_files(OUTPUT_PATH))
+        remaining_bytes = max(0, total_bytes - snapshot.writer_offset,)
+
         print(
             f"[quotes] collected={snapshot.collected:,} "
             f"rate={rate:.1f}/s "
-            f"rejected={snapshot.exchange_rejected:,} "
+            f"accepted={snapshot.accepted:,} "
+            f"exchange_rejected={snapshot.exchange_rejected:,} "
+            f"writer_rejected={snapshot.writer_rejected:,} "
+            f"replay_remaining={remaining_bytes:,}B "
             f"exchange={snapshot.exchange_state} "
-            f"reconnects={snapshot.exchange_reconnects} "
+            f"tp={snapshot.database_state} "
+            f"reconnects={snapshot.exchange_reconnects}/"
+            f"{snapshot.database_reconnects} "
             f"last_quote={last_quote}",
             flush=True,
         )
