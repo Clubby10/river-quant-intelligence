@@ -39,13 +39,20 @@
 / Connectiosn that should receive future trade updates
 .tp.subscribers:`int$();
 
+/ Return journal files in replay order, each with a captured message limit
+.tp.replayPlan:{[]
+    ([]logCount:enlist .tp.logCount;logPath:enlist .tp.logPath)
+    };
+
 / Register the caller and return its replay bound 
 .tp.subscribe:{[]
     if[0=.z.w; '"Subscribe through an IPC connection"];
+
+    plan:.tp.replayPlan[];
     
     .tp.subscribers:distinct .tp.subscribers,.z.w;
     
-    (.tp.logCount;.tp.logPath)
+    plan
     };
 
 / Remove a connection from a subscriber list

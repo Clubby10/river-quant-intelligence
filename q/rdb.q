@@ -151,6 +151,48 @@
     count .rqi.archivedKeys
     };
 
+/ Replay each captured journal prefix in the supplied order
+.rdb.replayJournals:{[plan]
+    if[not 98h=type plan;
+        '"Expected a replay-plan table"];
+    if[not `logCount`logPath~cols plan;
+        '"Unexpected replay-plan columns"];
+    if[0=count plan;
+        '"Replay plan must include the active journal"];
+
+    if[not 7h=type plan`logCount;
+        '"Expected long journal counts"];
+    if[not 11h=type plan`logPath;
+        '"Expected symbol journal paths"];
+
+    if[any null plan`logCount;
+        '"Journal counts must not be null"];
+    if[any (plan`logCount)<0;
+        '"Journal counts must not be negative"];
+    if[any null plan`logPath;
+        '"Journal paths must not be null"];
+
+    if[count[plan]<>count distinct plan`logPath;
+        '"Replay plan contains duplicate journal paths"];
+
+    replayed:0j;
+    i:0;
+
+    do[count plan;
+        limit:(plan`logCount)i;
+        path:(plan`logPath)i;
+
+        actual:-11!(limit;path);
+
+        if[actual<>limit;
+            '"Incomplete journal replay"];
+
+        replayed+:actual;
+        i+:1];
+
+    replayed
+    };
+
 / Subscribe, replay the captured journal prefix, then accept live updates
 .rdb.start:{[]
     .rdb.restoreArchives[];
@@ -158,10 +200,7 @@
     .rdb.tp:hopen `:localhost:5010;
     .rdb.recovery:.rdb.tp ".tp.subscribe[]";
 
-    .rdb.replayed:-11!.rdb.recovery;
-    
-    if[.rdb.replayed<>first .rdb.recovery;
-        '"Incomplete journal replay"];
+    .rdb.replayed:.rdb.replayJournals[.rdb.recovery];
         
     -1 "RDB recovered ",string[.rdb.replayed]," journal events";
     ::
