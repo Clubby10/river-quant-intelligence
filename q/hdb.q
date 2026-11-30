@@ -43,7 +43,9 @@
     `state`day`rows!(`refreshed;day;actual)
     };
 
-@[.hdb.load;::;{[error]
-    -2 "HDB startup failed: ",error;
-    exit 1
-    }];
+/ An empty installation waits for its first published partition
+if[`sym in key .hdb.root;
+    @[.hdb.load;::;{[error]
+        -2 "HDB startup failed: ",error;
+        exit 1
+        }]];
