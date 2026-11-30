@@ -39,7 +39,6 @@
 
         identities:identities,batchKeys;
 
-        identities:identities,keys;
         i+:1];
 
     distinct identities,.late.keys[]
