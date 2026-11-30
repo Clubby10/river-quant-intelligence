@@ -89,6 +89,8 @@
 
 / Retire at most one covered journal per scheduled check
 .retention.run:{[]
+    .retention.tp[".tp.purgeRetired[]"];
+
     candidates:.retention.tp[".tp.retentionCandidates[]"];
 
     if[0=count candidates; : ::];
