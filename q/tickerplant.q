@@ -1,34 +1,25 @@
 / Load the function used to append trade update instructions
 \l q/journal.q
+\l q/tp_journals.q
 
 / File location and expected scalar types in schema order
-.tp.logPath:hsym `$ (system "cd"), "/data/tp/trades.log"
 .tp.expectedTypes:-12 -12 -11 -9 -9 -7h;
 
 / Validate, log, then publish a trade update
 .tp.acceptTrade:{[row]
     if[not .tp.expectedTypes~type each row;
         '"Invalid trade row types"];
+
+    @[.tp.ensureJournalDay;::;{[error]
+        -2 "Tickerplant journal switch failed: ",error;
+        exit 1
+        }];
         
     .rqi.appendTrade[.tp.logHandle;row];
     .tp.logCount+:1;
     .tp.publishTrade[row];
     
     1b
-    };
-
-/ Initialize or reopen the journal and recover its message count
-.tp.openJournal:{[]
-    if[not `trades.log in key `:data/tp;
-        .tp.logPath set ()];
-
-    .tp.logCount:-11!(-2;.tp.logPath);
-
-    if[not -7h=type .tp.logCount;
-        '"Journal has an invalid tail; recovery required"];
-
-    .tp.logHandle:hopen .tp.logPath;
-    ::
     };
 
 @[.tp.openJournal;::;{[error]
@@ -42,10 +33,12 @@
 / Register the caller and return its replay bound 
 .tp.subscribe:{[]
     if[0=.z.w; '"Subscribe through an IPC connection"];
+
+    plan:.tp.replayPlan[];
     
     .tp.subscribers:distinct .tp.subscribers,.z.w;
     
-    (.tp.logCount;.tp.logPath)
+    plan
     };
 
 / Remove a connection from a subscriber list
