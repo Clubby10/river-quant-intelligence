@@ -1,5 +1,7 @@
 / Load this file in a separate export process
-.history.root:hsym `$ (system "cd"),"/data/hdb";
+\l q/archive.q
+
+.history.root:.archive.root
 
 / Read a snapshot of one UTC event date from the RDB
 .history.readSnapshot:{[day]
@@ -84,40 +86,6 @@
     `day`path`rows!(day;.Q.dd[.history.root;stageName];verified)
     };
 
-/ Verify persisted data before publication or a publication retry
-.history.checkReady:{[partitionName;day]
-    partitionPath:.Q.dd[.history.root;partitionName];
-    manifest:get .Q.dd[.Q.dd[partitionPath;`trades];`$".rollover"];
-
-    if[not 1j~manifest`version;
-        '"Unsupported rollover manifest version"];
-    if[not day~manifest`day;
-        '"Manifest date does not match partition"];
-
-    files:`.d`eventTime`receiveTime`sym`price`size`tradeId;
-    if[not files~key manifest`checksums;
-        '"Unexpected manifest file list"];
-
-    tablePath:.Q.dd[partitionPath;`trades];
-    paths:.Q.dd[tablePath;] each files;
-    checksums:files!{md5 "c"$read1 x} each paths;
-
-    if[not checksums~manifest`checksums;
-        '"Partition checksum mismatch"];
-
-    symbols:get .Q.dd[.history.root;`sym];
-    if[not (manifest`symbols)~(count manifest`symbols)#symbols;
-        '"Historical symbol enumeration has changed"];
-
-    sym::symbols;
-    saved:get .Q.dd[tablePath;`];
-
-    if[not (manifest`rows)~count saved;
-        '"Partition row count mismatch"];
-
-    manifest
-    };
-
 / Rename within the HDB root and restore the working dir
 .history.renamePartition:{[sourceName; targetName]
     previous:system "cd";
@@ -151,7 +119,7 @@
         '"No staged or published partition exists"];
 
     partitionName:$[published;dateName;stageName];
-    manifest:.history.checkReady[partitionName;day];
+    manifest:.archive.checkReady[partitionName;day];
 
     if[not published;
         .history.renamePartition[stageName;dateName]];
@@ -176,7 +144,7 @@
     if[stageName in entries;
         '"Staging directory still exists; inspect before completion"];
 
-    manifest:.history.checkReady[dateName;day];
+    manifest:.archive.checkReady[dateName;day];
     receipt:`day`logCount`logPath`rows#manifest;
 
     .history.refreshHdb[day];
@@ -211,7 +179,7 @@
     if[stageName in entries;
         '"Staging directory still exists; inspect before refresh"];
 
-    manifest:.history.checkReady[dateName;day];
+    manifest:.archive.checkReady[dateName;day];
 
     connection:hopen `:localhost:5012;
 
