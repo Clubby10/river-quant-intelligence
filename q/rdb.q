@@ -89,6 +89,15 @@
     if[not receipt~expected;
         '"Completion does not match active snapshot"];
 
+    archivedKeys:select sym,tradeId from .rdb.frozenTrades;
+    liveKeys:select sym,tradeId from trades;
+
+    remaining:trades where not liveKeys in archivedKeys;
+    remembered:distinct .rqi.archivedKeys,archivedKeys;
+
+    .rqi.archivedKeys:remembered;
+    trades::remaining;
+
     .rdb.lastCompleted:receipt;
     .rdb.frozenTrades:0#trades;
     .rdb.boundary:`state`day`logCount`logPath!

@@ -179,6 +179,8 @@
     manifest:.history.checkReady[dateName;day];
     receipt:`day`logCount`logPath`rows#manifest;
 
+    .history.refreshHdb[day];
+
     connection:hopen `:localhost:5001;
 
     result:@[connection;(`.rdb.completeDay;receipt);
