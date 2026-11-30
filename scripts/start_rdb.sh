@@ -4,4 +4,6 @@ set -euo pipefail
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
+mkdir -p data/hdb data/late data/quote_hdb data/quote_late
+
 exec q q/rdb.q -p 5001

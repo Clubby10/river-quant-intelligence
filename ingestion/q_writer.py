@@ -14,7 +14,7 @@ ACCEPT_TRADE = ".tp.acceptTrade"
 
 def check_acknowledgement(result) -> None:
     if result.py() is not True:
-        raise RuntimeError("Tickerplant did not acknowledge the trade.")
+        raise RuntimeError("Tickerplant did not acknowledge the event.")
 
 class QWriter:
     def __init__(self, connection: kx.AsyncQConnection) -> None:

@@ -238,7 +238,7 @@ def test_health_concurrency_reconnects_and_snapshot_copy():
 
 # Real q expressions run only in this Python process, never against port 5001.
 @pytest.fixture
-def qdb():
+def qdb(monkeypatch):
     from pathlib import Path
     import pykx as kx
 
@@ -246,8 +246,9 @@ def qdb():
         pytest.skip("Embedded q license required for real-q integration tests")
 
     q_directory = Path(__file__).resolve().parents[1] / "q"
+    monkeypatch.chdir(q_directory.parent)
     kx.q((q_directory / "schema.q").read_text())
-    kx.q((q_directory / "updates.q").read_text())
+    kx.q.system.load("q/updates.q")
 
     try:
         yield kx.q
@@ -278,8 +279,15 @@ def qtp(qdb):
 
 
 @pytest.fixture(autouse=True)
-def block_network(monkeypatch):
+def block_network(monkeypatch, tmp_path):
     import socket
+    import ingestion.collect_quotes as quotes
+    monkeypatch.setattr(quotes, "OUTPUT_PATH", tmp_path / "quotes.jsonl")
+    monkeypatch.setattr(quotes, "REJECTION_PATH", tmp_path / "quote_rejections.jsonl")
+    monkeypatch.setattr(quotes, "GAP_PATH", tmp_path / "quote_gaps.jsonl")
+    def unavailable_quotes(*args, **kwargs):
+        raise ConnectionRefusedError("Quote feed unavailable in trade-only test")
+    monkeypatch.setattr(quotes, "connect", unavailable_quotes)
     def blocked(*args, **kwargs):
         raise AssertionError("Tests must not connect to external services")
     monkeypatch.setattr(socket.socket, "connect", blocked)

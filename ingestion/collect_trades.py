@@ -21,6 +21,9 @@ from .rejections import RejectionLog
 from .health import IngestionHealth, report_health
 from .exchange_gaps import ExchangeGapTracker
 from .log_rotation import DEFAULT_MAX_BYTES, RotatingJsonlWriter
+from .collect_quotes import collect_quotes, report_quote_health
+from . import collect_quotes as quote_feed
+from .quote_writer import run_quote_writer
 
 WEBSOCKET_URL = "wss://ws.kraken.com/v2"
 SYMBOL = "BTC/USD"
@@ -112,6 +115,7 @@ async def main() -> None:
 
     stop = threading.Event()
     health = IngestionHealth()
+    quote_health = IngestionHealth()
 
     try:
         async with asyncio.TaskGroup() as tasks:
@@ -120,6 +124,12 @@ async def main() -> None:
             tasks.create_task(asyncio.to_thread(run_writer, OUTPUT_PATH, stop, health,), name="tickerplant-writer",)
 
             tasks.create_task(report_health(health, OUTPUT_PATH), name="health-reporter",)
+
+            tasks.create_task(collect_quotes(quote_health), name="quote-collector",)
+
+            tasks.create_task(asyncio.to_thread(run_quote_writer, quote_feed.OUTPUT_PATH, stop, quote_health), name="quote-tickerplant-writer",)
+
+            tasks.create_task(report_quote_health(quote_health), name="quote-health-reporter",)
 
     finally:
         stop.set()

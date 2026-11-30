@@ -96,7 +96,7 @@ class Pipeline:
                 except OSError as error:
                     raise RuntimeError(f"Port {service.port} for {service.name} " "is unavailable. Stop the exisiting service first.") from error
                 
-        for directory in ("tp", "hdb", "late", "logs"):
+        for directory in ("tp","hdb","late","quote_hdb","quote_late","logs",):
             (PROJECT_ROOT / "data" / directory).mkdir(parents=True, exist_ok=True)
 
     def start_process(self, name: str, command: list[str],) -> subprocess.Popen:

@@ -1,6 +1,7 @@
 \l q/schema.q
 \l q/updates.q
 \l q/archive.q
+\l q/quote_archive.q
 
 .rdb.tp:0Ni;
 
@@ -225,9 +226,47 @@
     replayed
     };
 
+.rdb.restoreQuoteArchives:{[]
+    .rqi.archivedQuoteKeys:.quoteArchive.keys[];
+    count .rqi.archivedQuoteKeys
+    };
+
+/ Remove only identities present in verified published rows
+.rdb.releaseQuotes:{[rows]
+    archived:select sym,quoteId from rows;
+    live:select sym,quoteId from quotes;
+
+    matching:quotes where live in archived;
+
+    if[not all matching in rows;
+        '"Archived quotes conflict with live rows"];
+
+    remaining:quotes where not live in archived;
+    remembered:distinct .rqi.archivedQuoteKeys,archived;
+
+    .rqi.archivedQuoteKeys:remembered;
+    quotes::remaining;
+
+    count rows
+    };
+
+.rdb.completeQuoteDay:{[day]
+    rows:.quoteArchive.readDay[day];
+    .rdb.releaseQuotes[rows]
+    };
+
+.rdb.completeLateQuotes:{[name]
+    if[not name in .quoteArchive.lateFiles[];
+        '"Late quote batch has not been published"];
+
+    rows:.quoteArchive.readLate[name];
+    .rdb.releaseQuotes[rows]
+    };
+
 / Subscribe, replay the captured journal prefix, then accept live updates
 .rdb.start:{[]
     .rdb.restoreArchives[];
+    .rdb.restoreQuoteArchives[];
 
     .rdb.tp:hopen `:localhost:5010;
     .rdb.recovery:.rdb.tp ".tp.subscribe[]";
