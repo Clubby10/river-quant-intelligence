@@ -1,6 +1,7 @@
 / Load the function used to append trade update instructions
 \l q/journal.q
 \l q/tp_journals.q
+\l q/tp_retention.q
 
 / File location and expected scalar types in schema order
 .tp.expectedTypes:-12 -12 -11 -9 -9 -7h;
@@ -29,6 +30,7 @@
 
 / Connectiosn that should receive future trade updates
 .tp.subscribers:`int$();
+.tp.replayUsers:`int$();
 
 / Register the caller and return its replay bound 
 .tp.subscribe:{[]
@@ -37,6 +39,7 @@
     plan:.tp.replayPlan[];
     
     .tp.subscribers:distinct .tp.subscribers,.z.w;
+    .tp.replayUsers:distinct .tp.replayUsers,.z.w;
     
     plan
     };
@@ -44,6 +47,15 @@
 / Remove a connection from a subscriber list
 .tp.removeSubscriber:{[handle]
     .tp.subscribers:.tp.subscribers except enlist handle;
+    .tp.replayUsers:.tp.replayUsers except enlist handle;
+    ::
+    };
+
+.tp.replayDone:{[]
+    if[not .z.w in .tp.subscribers;
+        '"Replay acknowledgement requires a subscriber"];
+
+    .tp.replayUsers:.tp.replayUsers except enlist .z.w;
     ::
     };
 

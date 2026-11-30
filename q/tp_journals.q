@@ -92,8 +92,15 @@
 
     .tp.checkJournals[.tp.journals];
 
+        .tp.loadRetired[];
+
     paths:.Q.dd[.tp.logRoot;] each .tp.journals`logName;
-    counts:.tp.countJournal each paths;
+    counts:.tp.journals`logCount;
+
+    needed:where not
+        (.tp.journals`logName) in .tp.retired`logName;
+
+    counts[needed]:.tp.countJournal each paths needed;
 
     if[not (-1_counts)~-1_.tp.journals`logCount;
         '"Closed journal counts do not match the manifest"];
@@ -110,6 +117,7 @@
     .tp.logPath:last paths;
     .tp.logCount:last counts;
     .tp.logHandle:hopen .tp.logPath;
+    .tp.purgeRetired[];
 
     ::
     };
@@ -151,6 +159,10 @@
     };
 
 .tp.replayPlan:{[]
-    ([]logCount:(-1_.tp.journals`logCount),.tp.logCount;
-        logPath:.Q.dd[.tp.logRoot;] each .tp.journals`logName)
+    plan:([]logCount:(-1_.tp.journals`logCount),.tp.logCount;
+        logPath:.Q.dd[.tp.logRoot;] each .tp.journals`logName);
+
+    keep:not (.tp.journals`logName) in .tp.retired`logName;
+
+    plan where keep
     };
