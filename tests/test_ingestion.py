@@ -278,8 +278,15 @@ def qtp(qdb):
 
 
 @pytest.fixture(autouse=True)
-def block_network(monkeypatch):
+def block_network(monkeypatch, tmp_path):
     import socket
+    import ingestion.collect_quotes as quotes
+    monkeypatch.setattr(quotes, "OUTPUT_PATH", tmp_path / "quotes.jsonl")
+    monkeypatch.setattr(quotes, "REJECTION_PATH", tmp_path / "quote_rejections.jsonl")
+    monkeypatch.setattr(quotes, "GAP_PATH", tmp_path / "quote_gaps.jsonl")
+    def unavailable_quotes(*args, **kwargs):
+        raise ConnectionRefusedError("Quote feed unavailable in trade-only test")
+    monkeypatch.setattr(quotes, "connect", unavailable_quotes)
     def blocked(*args, **kwargs):
         raise AssertionError("Tests must not connect to external services")
     monkeypatch.setattr(socket.socket, "connect", blocked)
