@@ -13,8 +13,7 @@ from .log_rotation import list_log_files
 @dataclass
 class HealthSnapshot:
     collected: int = 0 
-    inserted: int = 0 
-    duplicates: int = 0
+    accepted: int = 0
     exchange_rejected: int = 0
     writer_rejected: int = 0
 
@@ -56,20 +55,18 @@ class IngestionHealth:
         with self._lock:
             self._state.exchange_rejected += count
 
-    def record_writer_progress(self, offset: int, outcome: Literal["inserted", "duplicate", "rejected", "blank"],) -> None:
+    def record_writer_progress(self, offset: int, outcome: Literal["accepted", "rejected", "blank"],) -> None:
         if offset < 0:
             raise ValueError("Writer offset cannot be negative.")
         
-        if outcome not in ("inserted", "duplicate", "rejected", "blank"):
+        if outcome not in ("accepted", "rejected", "blank"):
             raise ValueError(f"Unknown writer outcome: {outcome}")
         
         with self._lock:
             self._state.writer_offset = offset
 
-            if outcome == "inserted":
-                self._state.inserted += 1
-            elif outcome == "duplicate":
-                self._state.duplicates += 1
+            if outcome == "accepted":
+                self._state.accepted += 1
             elif outcome == "rejected":
                 self._state.writer_rejected += 1
 
@@ -122,13 +119,12 @@ async def report_health(health: IngestionHealth, source: Path, interval: float =
         print(
             f"[health] collected={snapshot.collected:,} "
             f"rate={rate:.1f}/s "
-            f"inserted={snapshot.inserted:,} "
-            f"duplicates={snapshot.duplicates:,} "
+            f"accepted={snapshot.accepted:,} "
             f"exchange_rejected={snapshot.exchange_rejected:,} "
             f"writer_rejected={snapshot.writer_rejected:,} "
             f"replay_remaining={remaining_bytes:,}B "
             f"exchange={snapshot.exchange_state} "
-            f"db={snapshot.database_state} "
+            f"tp={snapshot.database_state} "
             f"reconnects={snapshot.exchange_reconnects}/"
             f"{snapshot.database_reconnects} "
             f"last_trade={last_trade}",

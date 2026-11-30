@@ -226,7 +226,7 @@ def test_health_concurrency_reconnects_and_snapshot_copy():
             result.result()
     assert health.snapshot().collected == 4000
     health.set_connection_state("database", "connected")
-    health.record_writer_progress(50, "inserted")
+    health.record_writer_progress(50, "accepted")
     health.set_connection_state("database", "retrying")
     assert health.snapshot().writer_offset == 0
     health.set_connection_state("database", "connected")
@@ -253,6 +253,28 @@ def qdb():
         yield kx.q
     finally:
         kx.q("trades:0#trades")
+
+
+@pytest.fixture
+def qtp(qdb):
+    """Simulate TP acknowledgements; run real q duplicate checks downstream.
+
+    This fixture does not exercise journal disk writes or asynchronous IPC.
+    Those are checked separately using isolated TP/RDB processes.
+    """
+    import pykx as kx
+    class Tickerplant:
+        def __init__(self):
+            self.journal = []
+        def __call__(self, query, *args):
+            if query == ".tp.logCount":
+                return kx.LongAtom(len(self.journal))
+            if query == ".tp.acceptTrade":
+                self.journal.append(args[0])
+                qdb(".rqi.insertTrade", args[0])
+                return kx.BooleanAtom(True)
+            raise AssertionError(f"Unexpected tickerplant query: {query}")
+    return Tickerplant()
 
 
 @pytest.fixture(autouse=True)
@@ -329,7 +351,7 @@ def test_health_report_sums_all_segments(tmp_path, monkeypatch, capsys):
     base.write_bytes(b'{"id": 0}\n')
     rotation.RotatingJsonlWriter(base).write({"id": 1})
     health = IngestionHealth()
-    health.record_writer_progress(base.stat().st_size, "duplicate")
+    health.record_writer_progress(base.stat().st_size, "accepted")
     count = 0
     async def one_interval(_):
         nonlocal count
@@ -341,7 +363,8 @@ def test_health_report_sums_all_segments(tmp_path, monkeypatch, capsys):
         asyncio.run(module.report_health(health, base))
     output = capsys.readouterr().out
     assert "replay_remaining=10B" in output
-    assert "duplicates=1" in output
+    assert "accepted=1" in output
+    assert "tp=starting" in output
     assert "last_trade=never" in output
 
 
@@ -356,11 +379,10 @@ def test_taskgroup_failure_signals_worker_stop(tmp_path, monkeypatch):
             observed["collector_cancelled"] = True
     async def report(*args):
         await asyncio.Event().wait()
-    def fail_writer(source, snapshot, stop, health):
+    def fail_writer(source, stop, health):
         observed["stop"] = stop
         raise RuntimeError("simulated fatal writer failure")
     monkeypatch.setattr(collector, "OUTPUT_PATH", tmp_path / "trades.jsonl")
-    monkeypatch.setattr(collector, "SNAPSHOT_PATH", tmp_path / "snapshot")
     monkeypatch.setattr(collector, "collect_trades", collect)
     monkeypatch.setattr(collector, "report_health", report)
     monkeypatch.setattr(collector, "run_writer", fail_writer)
@@ -371,10 +393,9 @@ def test_taskgroup_failure_signals_worker_stop(tmp_path, monkeypatch):
     assert observed["collector_cancelled"]
 
 
-def test_replay_segments_rejections_and_idempotence(tmp_path, trade, qdb):
-    from ingestion.import_trades import iter_log_batches, save_snapshot
-    from ingestion.q_writer import INSERT_TRADE
-    import pykx as kx
+def test_replay_segments_rejections_and_idempotence(tmp_path, trade, qdb, qtp):
+    from ingestion.import_trades import iter_log_batches
+    from ingestion.q_writer import ACCEPT_TRADE
     base = tmp_path / "trades.jsonl"
     base.write_text(json.dumps(trade) + "\n")
     writer = rotation.RotatingJsonlWriter(base, max_bytes=600)
@@ -385,32 +406,29 @@ def test_replay_segments_rejections_and_idempotence(tmp_path, trade, qdb):
         rejected = RejectionLog(tmp_path / "rejected.jsonl")
         batches = list(iter_log_batches(base, 2, rejected))
         assert all(0 < len(batch) <= 2 for batch in batches)
-        inserted = sum(qdb(INSERT_TRADE, row).py() for batch in batches for row in batch)
+        accepted = sum(qtp(ACCEPT_TRADE, row).py() for batch in batches for row in batch)
         assert rejected.count == 1
-        return inserted
-    assert replay() == 3
-    assert replay() == 0
-    assert qdb("exec tradeId from trades").py() == [123, 125, 126]
-    snapshot = tmp_path / "snapshot with spaces"
-    save_snapshot(qdb, snapshot)
-    qdb("trades:0#trades")
-    qdb("{trades::get x}", kx.SymbolAtom(f":{snapshot}"))
+        return accepted
+    assert replay() == 4
+    assert replay() == 4
+    assert len(qtp.journal) == 8
     assert qdb("exec tradeId from trades").py() == [123, 125, 126]
 
 
-def test_interrupted_replay_resumes_without_duplicates(tmp_path, trade, qdb):
+def test_interrupted_replay_resumes_without_duplicates(tmp_path, trade, qdb, qtp):
     from ingestion.import_trades import iter_log_batches
-    from ingestion.q_writer import INSERT_TRADE
+    from ingestion.q_writer import ACCEPT_TRADE
     writer = rotation.RotatingJsonlWriter(tmp_path / "trades.jsonl", max_bytes=400)
     for number in range(1, 5):
         writer.write(trade | {"trade_id": number})
     rejected = RejectionLog(tmp_path / "rejected.jsonl")
     batches = iter_log_batches(writer.base_path, 1, rejected)
-    qdb(INSERT_TRADE, next(batches)[0])
+    qtp(ACCEPT_TRADE, next(batches)[0])
     batches.close()  # Simulates stopping after the first acknowledged batch.
-    added = sum(qdb(INSERT_TRADE, row).py()
+    accepted = sum(qtp(ACCEPT_TRADE, row).py()
                 for batch in iter_log_batches(writer.base_path, 2, rejected) for row in batch)
-    assert added == 3
+    assert accepted == 4
+    assert len(qtp.journal) == 5
     assert qdb("exec tradeId from trades").py() == [1, 2, 3, 4]
 
 
@@ -427,18 +445,6 @@ def test_replay_incomplete_tail_is_not_silently_accepted(tmp_path, trade):
     source.write_text(json.dumps(trade))
     with pytest.raises(ValueError, match="Incomplete"):
         list(iter_batches(source, 10, RejectionLog(tmp_path / "rejected.jsonl")))
-
-
-def test_failed_snapshot_preserves_previous_file(tmp_path):
-    from ingestion.import_trades import save_snapshot
-    path = tmp_path / "snapshot"
-    path.write_bytes(b"previous snapshot")
-    def fail(query, symbol):
-        (tmp_path / "snapshot.replay.tmp").write_bytes(b"partial new snapshot")
-        raise ConnectionResetError("connection interrupted")
-    with pytest.raises(ConnectionResetError):
-        save_snapshot(fail, path)
-    assert path.read_bytes() == b"previous snapshot"
 
 
 @pytest.mark.parametrize("error,expected", [
@@ -460,9 +466,9 @@ def test_q_programming_errors_are_not_retried(message):
     assert not is_connection_failure(QError(message))
 
 
-def test_writer_reconnects_after_lost_ack_and_saves(tmp_path, monkeypatch, trade, qdb):
+def test_writer_reconnects_after_lost_ack(tmp_path, monkeypatch, trade, qdb, qtp, capsys):
     import ingestion.backlog_writer as worker
-    from ingestion.q_writer import INSERT_TRADE
+    from ingestion.q_writer import ACCEPT_TRADE
     base = tmp_path / "trades.jsonl"
     log = rotation.RotatingJsonlWriter(base, max_bytes=400)
     for number in (1, 2, 3):
@@ -483,8 +489,8 @@ def test_writer_reconnects_after_lost_ack_and_saves(tmp_path, monkeypatch, trade
         def __exit__(self, *args):
             return False
         def __call__(self, query, *args):
-            result = qdb(query, *args)
-            if query == INSERT_TRADE:
+            result = qtp(query, *args)
+            if query == ACCEPT_TRADE:
                 if not state["lost_ack"]:
                     state["lost_ack"] = True
                     raise RuntimeError("Failed to send query on IPC socket: broken pipe")
@@ -493,15 +499,16 @@ def test_writer_reconnects_after_lost_ack_and_saves(tmp_path, monkeypatch, trade
             return result
     monkeypatch.setattr(worker.kx, "SyncQConnection", Connection)
     monkeypatch.setattr(worker, "RejectionLog", lambda: RejectionLog(tmp_path / "rejected.jsonl"))
-    worker._run_writer(base, tmp_path / "snapshot", stop, health)
+    worker._run_writer(base, stop, health)
     assert state["connections"] == 2
     assert waits == [(1, "retrying")]
     assert qdb("exec tradeId from trades").py() == [1, 2, 3]
-    assert health.snapshot().duplicates == 1
-    assert health.snapshot().inserted == 2  # First insert's acknowledgement was lost.
+    assert health.snapshot().accepted == 3
+    assert len(qtp.journal) == 4  # Includes the submission whose reply was lost.
     assert health.snapshot().database_reconnects == 1
     assert health.snapshot().writer_offset == sum(p.stat().st_size for p in rotation.list_log_files(base))
-    assert (tmp_path / "snapshot").exists()
+    assert not (tmp_path / "snapshot").exists()
+    assert "Saved snapshot" not in capsys.readouterr().out
 
 
 def test_backoff_is_capped_and_stop_interrupts_wait(tmp_path, monkeypatch):
@@ -518,30 +525,116 @@ def test_backoff_is_capped_and_stop_interrupts_wait(tmp_path, monkeypatch):
     def unavailable(**kwargs):
         raise ConnectionRefusedError("q unavailable")
     monkeypatch.setattr(worker.kx, "SyncQConnection", unavailable)
-    worker._run_writer(tmp_path / "input", tmp_path / "snapshot", Stop(), health)
+    worker._run_writer(tmp_path / "input", Stop(), health)
     assert delays == [1, 2, 4, 8, 16, 30, 30, 30]
 
 
-def test_async_q_writer_insert_duplicate_count_and_snapshot(tmp_path, trade, qdb):
+def test_async_q_writer_acknowledges_duplicates_and_counts_journal(trade, qdb, qtp):
     import asyncio
     from ingestion.q_writer import QWriter
     async def connection(query, *args):
-        return qdb(query, *args)
+        return qtp(query, *args)
     async def check():
         writer = QWriter(connection)
         assert await writer.write_trade(trade) is True
-        assert await writer.write_trade(trade) is False
-        assert await writer.count_trades() == 1
-        await writer.save_snapshot(tmp_path / "snapshot")
+        assert await writer.write_trade(trade) is True
+        assert await writer.journal_count() == 2
     asyncio.run(check())
-    assert (tmp_path / "snapshot").exists()
+    assert qdb("count trades").py() == 1
 
 
-def test_collector_to_rotation_replay_snapshot_pipeline(tmp_path, monkeypatch, qdb):
+@pytest.mark.parametrize("reply", [False, 1, None, [True]])
+def test_invalid_acknowledgement_does_not_advance_writer(
+    tmp_path, monkeypatch, trade, qdb, reply
+):
+    import asyncio
+    import pykx as kx
+    import ingestion.backlog_writer as worker
+    from ingestion.q_writer import ACCEPT_TRADE, QWriter
+
+    base = tmp_path / "trades.jsonl"
+    rotation.RotatingJsonlWriter(base).write(trade)
+    health = IngestionHealth()
+    health.record_writer_progress(7, "blank")
+    calls = []
+
+    def connection(query, *args):
+        assert query == ACCEPT_TRADE
+        calls.append(query)
+        return kx.toq(reply)
+
+    monkeypatch.setattr(worker, "RejectionLog", lambda: RejectionLog(tmp_path / "rejected.jsonl"))
+    with pytest.raises(RuntimeError, match="did not acknowledge"):
+        worker.follow_file(connection, base, threading.Event(), health)
+    assert health.snapshot().writer_offset == 7
+    assert health.snapshot().accepted == 0
+    assert len(calls) == 1
+
+    async def async_connection(query, *args):
+        return connection(query, *args)
+
+    with pytest.raises(RuntimeError, match="did not acknowledge"):
+        asyncio.run(QWriter(async_connection).write_trade(trade))
+
+
+def test_replay_main_uses_tickerplant_and_reports_acceptances(
+    tmp_path, monkeypatch, trade, qdb, qtp, capsys
+):
+    import ingestion.import_trades as replay
+
+    base = tmp_path / "trades.jsonl"
+    log = rotation.RotatingJsonlWriter(base, max_bytes=400)
+    for number in (1, 1, 2):
+        log.write(trade | {"trade_id": number})
+
+    class Connection:
+        def __init__(self, **kwargs):
+            assert kwargs["port"] == 5010
+            assert kwargs["timeout"] == 5.0
+            assert kwargs["connection_timeout"] == 2.0
+            assert kwargs["reconnection_attempts"] == -1
+        def __enter__(self):
+            return qtp
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(replay.kx, "SyncQConnection", Connection)
+    monkeypatch.setattr(replay, "INPUT_PATH", base)
+    monkeypatch.setattr(replay, "RejectionLog", lambda: RejectionLog(tmp_path / "rejected.jsonl"))
+    replay.main()
+    assert len(qtp.journal) == 3
+    assert qdb("exec tradeId from trades").py() == [1, 2]
+    output = capsys.readouterr().out
+    assert "Acknowledged submissions: 3" in output
+    assert output.count("Rejected records: 0") == 1
+
+
+def test_connection_check_only_reads_journal_count(monkeypatch, qtp, capsys):
+    import asyncio
+    from contextlib import asynccontextmanager
+    import ingestion.check_q_connection as check
+    from ingestion.q_writer import QWriter
+
+    calls = []
+    async def connection(query, *args):
+        calls.append(query)
+        return qtp(query, *args)
+
+    @asynccontextmanager
+    async def open_writer():
+        yield QWriter(connection)
+
+    monkeypatch.setattr(check, "open_writer", open_writer)
+    asyncio.run(check.main())
+    assert calls == [".tp.logCount"]
+    assert "Active journal entries: 0" in capsys.readouterr().out
+
+
+def test_collector_to_rotation_replay_pipeline(tmp_path, monkeypatch, qdb, qtp):
     import asyncio
     import ingestion.collect_trades as collector
-    from ingestion.import_trades import iter_log_batches, save_snapshot
-    from ingestion.q_writer import INSERT_TRADE
+    from ingestion.import_trades import iter_log_batches
+    from ingestion.q_writer import ACCEPT_TRADE
     base = tmp_path / "trades.jsonl"
     gaps = tmp_path / "gaps.jsonl"
     health = IngestionHealth()
@@ -579,9 +672,9 @@ def test_collector_to_rotation_replay_snapshot_pipeline(tmp_path, monkeypatch, q
     rejected = RejectionLog(tmp_path / "replay_rejected.jsonl")
     for batch in iter_log_batches(base, 2, rejected):
         for row in batch:
-            qdb(INSERT_TRADE, row)
+            qtp(ACCEPT_TRADE, row)
     assert qdb("exec tradeId from trades").py() == [1, 2, 3]
-    save_snapshot(qdb, tmp_path / "snapshot")
+    assert len(qtp.journal) == 3
     events = [json.loads(line) for line in gaps.read_text().splitlines()]
     assert [event["event"] for event in events] == ["gap_opened", "subscription_restored", "gap_opened"]
 
@@ -625,7 +718,6 @@ def test_collection_continues_while_database_is_unavailable(tmp_path, monkeypatc
         await asyncio.Event().wait()
 
     monkeypatch.setattr(collector, "OUTPUT_PATH", base)
-    monkeypatch.setattr(collector, "SNAPSHOT_PATH", tmp_path / "snapshot")
     monkeypatch.setattr(collector, "GAP_PATH", tmp_path / "gaps.jsonl")
     monkeypatch.setattr(collector, "EXCHANGE_REJECTION_PATH", tmp_path / "rejections.jsonl")
     monkeypatch.setattr(collector, "connect", lambda *args, **kwargs: Socket())
@@ -640,7 +732,7 @@ def test_collection_continues_while_database_is_unavailable(tmp_path, monkeypatc
             await asyncio.wait_for(written.wait(), timeout=3)
             snapshot = observed["health"].snapshot()
             assert snapshot.collected == 3
-            assert snapshot.inserted == 0
+            assert snapshot.accepted == 0
             assert snapshot.database_state in ("connecting", "retrying")
         finally:
             task.cancel()

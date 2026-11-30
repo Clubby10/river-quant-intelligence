@@ -29,7 +29,6 @@ CRYPTO, CURRENCY = SYMBOL.split("/")
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_PATH = PROJECT_ROOT / "data" / "raw" / f"{CRYPTO.lower()}_{CURRENCY.lower()}_trades.jsonl"
-SNAPSHOT_PATH = PROJECT_ROOT / "data" / "trades"
 EXCHANGE_REJECTION_PATH = (PROJECT_ROOT / "data" / "rejected" / "exchange_messages.jsonl")
 GAP_PATH = PROJECT_ROOT / "data" / "gaps" / "exchange_gaps.jsonl"
 
@@ -118,7 +117,7 @@ async def main() -> None:
         async with asyncio.TaskGroup() as tasks:
             tasks.create_task(collect_trades(health), name="market-collector",)
 
-            tasks.create_task(asyncio.to_thread(run_writer, OUTPUT_PATH, SNAPSHOT_PATH, stop, health,), name="database-writer",)
+            tasks.create_task(asyncio.to_thread(run_writer, OUTPUT_PATH, stop, health,), name="tickerplant-writer",)
 
             tasks.create_task(report_health(health, OUTPUT_PATH), name="health-reporter",)
 

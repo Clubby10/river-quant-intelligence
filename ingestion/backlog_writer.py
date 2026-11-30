@@ -1,20 +1,22 @@
-"""Replay and follow the rade log and reconnecting once q bcomes unavailable."""
+"""Replay and follow trade logs, reconnecting to the tickerplant."""
 
-import json
 import threading
+from pathlib import Path
+from time import monotonic
 
 import pykx as kx
 from pykx.exceptions import QError
 
-from .import_trades import save_snapshot
-from .q_writer import INSERT_TRADE, Q_HOST, Q_PORT
-from .trade_types import to_q_row
-from .rejections import RejectionLog
 from .health import IngestionHealth
 from .log_rotation import follow_log_lines
-
-from pathlib import Path
-from time import monotonic
+from .q_writer import (
+    ACCEPT_TRADE,
+    Q_HOST,
+    Q_PORT,
+    check_acknowledgement,
+)
+from .rejections import RejectionLog
+from .trade_types import to_q_row
 
 INITIAL_RETRY_DELAY = 1
 MAX_RETRY_DELAY = 30
@@ -24,7 +26,7 @@ QUERY_TIMEOUT = 5.0
 def is_connection_failure(error: Exception) -> bool:
     if isinstance(error, (ConnectionError, TimeoutError)):
         return True
-    
+
     if isinstance(error, (QError, RuntimeError)):
         message = str(error).lower()
 
@@ -33,14 +35,14 @@ def is_connection_failure(error: Exception) -> bool:
                 or "query timed out" in message
                 or "closed ipc connection" in message
                 or "connection closed" in message)
-    
+
     return False
 
 def follow_file(connection: kx.SyncQConnection, path: Path, stop: threading.Event, health: IngestionHealth,) -> None:
     rejections = RejectionLog()
 
     for source_path, position, stream_offset, line in follow_log_lines(path, stop, POLL_INTERVAL):
-    
+
         if stop.is_set():
             break
 
@@ -53,14 +55,12 @@ def follow_file(connection: kx.SyncQConnection, path: Path, stop: threading.Even
         if record is None:
             health.record_writer_progress(stream_offset, "rejected")
             continue
-        
-        row = to_q_row(record)
-        inserted = connection(INSERT_TRADE, row).py()
 
-        outcome = "inserted" if inserted else "duplicate"
-        health.record_writer_progress(stream_offset, outcome)
-            
-def _run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event, health: IngestionHealth) -> None:
+        result = connection(ACCEPT_TRADE, to_q_row(record))
+        check_acknowledgement(result)
+        health.record_writer_progress(stream_offset, "accepted")
+
+def _run_writer(input_path: Path, stop: threading.Event, health: IngestionHealth) -> None:
     retry_delay = INITIAL_RETRY_DELAY
 
     while not stop.is_set():
@@ -69,39 +69,38 @@ def _run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event, he
 
         try:
             with kx.SyncQConnection(host=Q_HOST, port=Q_PORT, timeout=QUERY_TIMEOUT, connection_timeout=2.0, reconnection_attempts=-1,) as connection:
-                row_count = connection("count trades").py()
+                journal_count = connection(".tp.logCount").py()
                 health.set_connection_state("database", "connected")
-                print(f"\nWriter connected. Exisiting rows: {row_count:,}." "Replaying the log.", flush=True)
+                print(f"\nWriter connected to tickerplant. Active journal entries: {journal_count:,}. Replaying the log.", flush=True)
 
                 follow_file(connection, input_path, stop, health)
 
-                save_snapshot(connection, snapshot_path)
-                print(f"\nSaved snapshot: {snapshot_path}", flush=True)
+                print("\nWriter stopped. Recorded trades remain in JSONL.", flush=True)
                 return
-            
+
         except (OSError, QError, RuntimeError) as error:
             if not is_connection_failure(error):
                 raise
 
             health.set_connection_state("database", "retrying")
-                
+
             if stop.is_set():
-                print(f"\nWriter stopped without saving a new snapshot: {error}. " "Recorded trades reamin in JSONL.", flush=True)
+                print("\nWriter stopped. Recorded trades remain in JSONL.", flush=True)
                 return
-            
+
             if monotonic() - attempt_started >= 30:
                 retry_delay = INITIAL_RETRY_DELAY
 
-            print(f"\nDatabase unavailable: {error}. " f"Retrying in {retry_delay}s; collection continues.", flush=True)
+            print(f"\nTickerplant unavailable: {error}. " f"Retrying in {retry_delay}s; collection continues.", flush=True)
 
             if stop.wait(retry_delay):
                 return
-            
+
             retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)
 
-def run_writer(input_path: Path, snapshot_path: Path, stop: threading.Event, health: IngestionHealth,) -> None:
+def run_writer(input_path: Path, stop: threading.Event, health: IngestionHealth,) -> None:
     try:
-        _run_writer(input_path, snapshot_path, stop, health)
+        _run_writer(input_path, stop, health)
     finally:
         health.set_connection_state("database", "stopped")
         kx.core.m9()
