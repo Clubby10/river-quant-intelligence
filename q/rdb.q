@@ -233,6 +233,7 @@
     .rdb.recovery:.rdb.tp ".tp.subscribe[]";
 
     .rdb.replayed:.rdb.replayJournals[.rdb.recovery];
+    .rdb.tp ".tp.replayDone[]";
         
     -1 "RDB recovered ",string[.rdb.replayed]," journal events";
     ::

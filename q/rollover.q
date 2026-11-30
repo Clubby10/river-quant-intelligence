@@ -1,4 +1,5 @@
 \l q/history.q
+\l q/retention.q
 
 .rollover.done:`date$();
 .rollover.lateDone:`symbol$();
@@ -156,6 +157,8 @@
             -2 "Rollover retry pending: ",error];
         .rollover.lastError:error;
         }];
+    
+    .retention.tick[];
 
     ::
     };
