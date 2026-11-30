@@ -88,9 +88,8 @@
     published:published where not null published;
 
     if[`idle=boundary`state;
-        if[.rollover.lateStep[state`days;published];
-            : ::]];
-
+        .rollover.lateStep[state`days;published]];
+        
     stageNames:entries where entries like "????.??.??$";
     staged:{"D"$-1_string x} each stageNames;
     staged:staged where not null staged;
