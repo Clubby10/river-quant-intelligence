@@ -1,4 +1,5 @@
 \l q/late.q
+\l q/quote_archive.q
 
 / Resolve this before loading changes the working dir
 .hdb.root:hsym `$ (system "cd"),"/data/hdb";
@@ -83,6 +84,33 @@
 
     if[not all rows in visible;
         '"Late batch does not match historical query results"];
+
+    count rows
+    };
+
+.hdb.quotesForDay:{[day]
+    original:.quoteArchive.readDay[day];
+    combined:original,.quoteArchive.lateRows[day];
+    .quoteArchive.merge[combined]
+    };
+
+.hdb.checkQuoteDay:{[day]
+    rows:.quoteArchive.readDay[day];
+    visible:.hdb.quotesForDay[day];
+
+    if[not all rows in visible;
+        '"Quote partition is not visible through the HDB"];
+
+    count rows
+    };
+
+.hdb.checkLateQuotes:{[name]
+    rows:.quoteArchive.readLate[name];
+    day:first `date$rows`eventTime;
+    visible:.hdb.quotesForDay[day];
+
+    if[not all rows in visible;
+        '"Late quotes are not visible through the HDB"];
 
     count rows
     };

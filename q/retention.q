@@ -1,4 +1,7 @@
-\l q/quote_validation.q
+\l q/quote_archive.q
+
+.retention.quoteCoverage:
+    select sym,quoteId from .quoteArchive.empty;
 
 .retention.logRoot:hsym `$ (system "cd"),"/data/tp";
 .retention.nextCheck:.z.p;
@@ -55,8 +58,12 @@
         '"Unexpected journal record length"];
 
     if[`.rqi.insertQuote~first message;
-        .rqi.validateQuote[message 1];
-        .retention.covered:0b;
+        row:.rqi.validateQuote[message 1];
+        identity:`sym`quoteId!row 2 7;
+
+        if[not identity in .retention.quoteCoverage;
+            .retention.covered:0b];
+
         : ::];
 
     if[not `.rqi.insertTrade~first message;
@@ -105,6 +112,7 @@
     if[0=count candidates; : ::];
 
     .retention.coverage:.retention.archiveKeys[];
+    .retention.quoteCoverage:.quoteArchive.keys[];
     i:0;
 
     do[count candidates;

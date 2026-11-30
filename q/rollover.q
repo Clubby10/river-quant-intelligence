@@ -1,5 +1,6 @@
 \l q/history.q
 \l q/retention.q
+\l q/quote_rollover.q
 
 .rollover.done:`date$();
 .rollover.lateDone:`symbol$();
@@ -158,6 +159,7 @@
         .rollover.lastError:error;
         }];
     
+    .quoteRoll.tick[];
     .retention.tick[];
 
     ::
