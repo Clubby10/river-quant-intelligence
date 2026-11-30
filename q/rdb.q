@@ -80,10 +80,20 @@
         '"Unexpected completion fields"];
 
     if[`idle=.rdb.boundary`state;
-        if[any receipt~/:.rdb.completedReceipts; :receipt];
-        '"No matching rollover is active"];
+        if[any receipt~/:.rdb.completedReceipts;
+            :receipt];
 
-    if[not `ready=.rdb.boundary`state;
+        .rdb.restoreArchives[];
+
+        if[not any receipt~/:.rdb.completedReceipts;
+            '"No matching published rollover exists"];
+
+        liveKeys:select sym,tradeId from trades;
+        trades::trades where not liveKeys in .rqi.archivedKeys;
+
+        :receipt];
+
+        if[not `ready=.rdb.boundary`state;
         '"Rollover snapshot is not ready"];
 
     expected:`day`logCount`logPath`rows!
