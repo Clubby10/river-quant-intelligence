@@ -1,3 +1,5 @@
+\l q/late.q
+
 / Shared location of published historical partitions
 .archive.root:hsym `$ (system "cd"),"/data/hdb";
 

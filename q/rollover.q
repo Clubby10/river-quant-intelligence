@@ -1,6 +1,7 @@
 \l q/history.q
 
 .rollover.done:`date$();
+.rollover.lateDone:`symbol$();
 .rollover.lastError:"";
 
 / Make one RDB request and close the connection on success or error
@@ -28,6 +29,53 @@
     ::
     };
 
+/ Verify HDB visibility, then clean up the corresponding live identities
+.rollover.finishLate:{[name]
+    connection:hopen `:localhost:5012;
+
+    @[connection;(`.hdb.checkLate;name);
+        {[h;error]
+            @[hclose;h;{::}];
+            'error
+            }[connection;]];
+
+    hclose connection;
+
+    .rollover.rdb[(`.rdb.completeLate;name)];
+
+    .rollover.lateDone:distinct .rollover.lateDone,name;
+
+    -1 "Completed late batch ",string name;
+    ::
+    };
+
+/ Resume an existing batch or archive late rows for a published date
+.rollover.lateStep:{[liveDays;publishedDays]
+    pending:.late.files[] except .rollover.lateDone;
+
+    if[count pending;
+        .rollover.finishLate[first pending];
+        :1b];
+
+    eligible:asc liveDays inter publishedDays;
+    eligible:eligible where eligible<.z.d;
+
+    if[0=count eligible; :0b];
+
+    day:first eligible;
+    .archive.checkReady[`$string day;day];
+
+    rows:.rollover.rdb[
+        ({[d]select from trades where (`date$eventTime)=d};day)];
+
+    if[0=count rows; :0b];
+
+    name:.late.publish[day;rows];
+    .rollover.finishLate[name];
+
+    1b
+    };
+
 / Advance one rollover using the current RDB and filesystem state
 .rollover.step:{[]
     state:.rollover.rdb[
@@ -38,6 +86,10 @@
 
     published:"D"$string each entries;
     published:published where not null published;
+
+    if[`idle=boundary`state;
+        if[.rollover.lateStep[state`days;published];
+            : ::]];
 
     stageNames:entries where entries like "????.??.??$";
     staged:{"D"$-1_string x} each stageNames;
