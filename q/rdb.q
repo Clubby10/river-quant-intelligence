@@ -120,6 +120,27 @@
     receipt
     };
 
+/ Remove precisely the identities in a verified published late batch
+.rdb.completeLate:{[name]
+    if[not `idle=.rdb.boundary`state;
+        '"Finish the active rollover before late cleanup"];
+
+    if[not name in .late.files[];
+        '"Late batch has not been published"];
+
+    rows:.late.read[name];
+    archived:select sym,tradeId from rows;
+    live:select sym,tradeId from trades;
+
+    remaining:trades where not live in archived;
+    remembered:distinct .rqi.archivedKeys,archived;
+
+    .rqi.archivedKeys:remembered;
+    trades::remaining;
+
+    count rows
+    };
+
 / Rebuild archive exclusion from verified published partitions
 .rdb.restoreArchives:{[]
     entries:key .archive.root;
@@ -155,6 +176,7 @@
 
         i+:1];
 
+    archived:archived,.late.keys[];
     .rqi.archivedKeys:distinct archived;
     .rdb.completedReceipts:receipts;
 

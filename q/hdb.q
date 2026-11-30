@@ -1,3 +1,5 @@
+\l q/late.q
+
 / Resolve this before loading changes the working dir
 .hdb.root:hsym `$ (system "cd"),"/data/hdb";
 
@@ -41,6 +43,48 @@
         '"HDB row count does not match published snapshot"];
 
     `state`day`rows!(`refreshed;day;actual)
+    };
+
+/ Return original and late trades for one completed event date
+.hdb.tradesForDay:{[day]
+    if[not -14h=type day; '"Expected a date atom"];
+    if[null day; '"Date must not be null"];
+    if[day>=.z.d; '"Choose a completed UTC day"];
+
+    .hdb.load[];
+
+    if[not day in .Q.PV;
+        '"Historical date has not been published"];
+
+    original:select eventTime,receiveTime,sym,price,size,tradeId
+        from trades where date=day;
+
+    original:update sym:value sym from original;
+    combined:original,.late.rows[day];
+
+    result:0!select
+        first eventTime,
+        first receiveTime,
+        first price,
+        first size
+        by sym,tradeId
+        from combined;
+
+    result:(cols .late.empty) xcols result;
+
+    `eventTime`tradeId xasc result
+    };
+
+/ Confirm that a published batch is visible through the historical API
+.hdb.checkLate:{[name]
+    rows:.late.read[name];
+    day:first `date$rows`eventTime;
+    visible:.hdb.tradesForDay[day];
+
+    if[not all rows in visible;
+        '"Late batch does not match historical query results"];
+
+    count rows
     };
 
 / An empty installation waits for its first published partition
