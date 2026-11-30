@@ -190,3 +190,35 @@
     hclose connection;
     result
     };
+
+/ Verify the published snapshot, then refresh the running HDB
+.history.refreshHdb:{[day]
+    if[not -14h=type day;
+        '"Expected a date atom"];
+    if[null day;
+        '"Date must not be null"];
+    if[day>=.z.d;
+        '"Choose a completed UTC day"];
+
+    dateName:`$string day;
+    stageName:`$string[day],"$";
+    entries:key .history.root;
+
+    if[not dateName in entries;
+        '"Partition has not been published"];
+    if[stageName in entries;
+        '"Staging directory still exists; inspect before refresh"];
+
+    manifest:.history.checkReady[dateName;day];
+
+    connection:hopen `:localhost:5012;
+
+    result:@[connection;(`.hdb.refreshDay;day;manifest`rows);
+        {[h;error]
+            @[hclose;h;{::}];
+            'error
+            }[connection;]];
+
+    hclose connection;
+    result
+    };
