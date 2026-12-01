@@ -139,3 +139,36 @@
 .prediction-bar.down {
     background-color: #ef4444;
 }
+
+/* Bitcoin price chart */
+
+.chart-card {
+    margin-top: clamp(20px, 2vw, 40px);
+    padding: clamp(18px, 2.5vw, 40px);
+    background-color: rgba(20, 39, 70, 0.75);
+    border: 1px solid #244570;
+    border-radius: 12px;
+}
+
+.chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+}
+
+.chart-header h2 {
+    font-size: clamp(18px, 1.5vw, 28px);
+    color: #e2e8f0;
+    margin: 0;
+}
+
+.chart-header span {
+    font-size: clamp(12px, 1vw, 16px);
+    color: #94a3b8;
+}
+
+.chart-container {
+    width: 100%;
+    height: clamp(280px, 50vh, 650px);
+}
