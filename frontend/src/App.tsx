@@ -2,6 +2,7 @@ import type { MouseEvent } from "react";
 import MetricCard from "./MetricCard";
 import PredictionCard from "./PredictionCard";
 import PriceChart from "./PriceChart";
+import MarketStatsCard from "./MarketStatsCard";
 import "./App.css";
 
 function App() {
@@ -28,7 +29,7 @@ function App() {
 
             <div className="metrics">
                 <MetricCard title="Bitcoin" value="$92,450" />
-                <MetricCard title="Spread" value="0.025%" />
+                <MarketStatsCard spread={0.025} momentum={0.14} volatility={0.082}/>
                 <PredictionCard up={64} neutral={25} down={10}/>
             </div>
 
