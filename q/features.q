@@ -94,3 +94,52 @@
     
     .features.sampleQuotes[grid;rows;maxQuoteAge]
     };
+
+/ Calculate trailing price features for one symbol
+.features.rollingQuoteFeatures:{[rows]
+    if[0=count rows;
+        '"Expected second-level rows"];
+        
+    if[1<>count distinct rows`sym;
+        '"Expected one symbol"];
+        
+    rows:`predictionTime xasc rows;
+    
+    if[not all 0D00:00:01=1_deltas rows`predictionTime;
+        '"Expected consecutive one-second rows"];
+        
+    work:update
+        usableMid:?[quoteFresh;mid;0n]
+        from rows;
+        
+    work:update
+        return1sBps:10000f*((usableMid%(prev usableMid))-1f),
+        priceHistoryReady:61=61 msum `long$not null usableMid
+        from work;
+        
+    work:update
+        momentum60sBps:?[priceHistoryReady;
+            10000f*((usableMid%(60 xprev usableMid))-1f);
+            0n],
+        volatility60sBps:?[priceHistoryReady;
+            60 mdev return1sBps;
+            0n]
+        from work;
+        
+    delete usableMid from work
+    };
+
+/ Read warm up history, calculate features, then return the requested interval
+.features.rdbRollingFeatures:{[connection;symbol;startTime;endTime;maxQuoteAge]
+    if[endTime<=startTime;
+        '"End must be after start"];
+        
+    historyStart:startTime-0D00:01:00;
+    
+    seconds:.features.rdbSecondFeatures[connection;symbol;historyStart;endTime;maxQuoteAge];
+    
+    enriched:.features.rollingQuoteFeatures[seconds];
+    
+    select from enriched
+        where predictionTime>=startTime
+    };
