@@ -28,7 +28,7 @@ function App() {
             </header>
 
             <div className="metrics">
-                <MetricCard title="Bitcoin" value="$92,450" />
+                <MetricCard title="Bitcoin" value="$92,450" change={0.42} />
                 <MarketStatsCard spread={0.025} momentum={0.14} volatility={0.082}/>
                 <PredictionCard up={64} neutral={25} down={10}/>
             </div>
