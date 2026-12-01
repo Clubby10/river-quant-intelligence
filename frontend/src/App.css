@@ -34,7 +34,7 @@
     font-size: clamp(12px, 1vw, 18px);
     letter-spacing: 4px;
     color: #60a5fa;
-    margin-bottom: clamp(16px, 2vw, 28px);
+    margin-bottom: clamp(6px, 0.8vw, 12px);
 }
 
 .dashboard-header h1 {
