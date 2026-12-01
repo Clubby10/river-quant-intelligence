@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
 import MetricCard from "./MetricCard";
 import PredictionCard from "./PredictionCard";
+import PriceChart from "./PriceChart";
 import "./App.css";
 
 function App() {
@@ -30,6 +31,8 @@ function App() {
                 <MetricCard title="Spread" value="0.025%" />
                 <PredictionCard up={64} neutral={25} down={10}/>
             </div>
+
+            <PriceChart direction="up" />
         </div>
     );
 }
