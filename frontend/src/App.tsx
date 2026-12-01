@@ -17,12 +17,17 @@ function App() {
             className="dashboard"
             onMouseMove={handleMouseMove}
         >
-            <h1>River Quant Intelligence</h1>
+            <header className="dashboard-header">
+                <div className="brand">RIVER / QUANT</div>
+                <h1>River Quant Intelligence</h1>
+                <p>Market Overview</p>
+
+            </header>
 
             <div className="metrics">
                 <MetricCard title="Bitcoin" value="$92,450" />
                 <MetricCard title="Spread" value="0.025%" />
-                <MetricCard title="Prediction" value="UP" />
+                <MetricCard title="Prediction" value="UP" accent={true} />
             </div>
         </div>
     );

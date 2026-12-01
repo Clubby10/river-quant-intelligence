@@ -1,27 +1,52 @@
 .dashboard {
     min-height: 100vh;
-    padding: 40px;
+    padding: 24px;
 
     background: radial-gradient(
         circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
         #173e77,
-        #080f23 70%
+        #0b1224 70%
     );
 }
 
-.dashboard h1 {
-    color: #e2e8f0;
-    margin-bottom: 30px;
+/* Dashboard header */
+
+.dashboard-header {
+    margin-bottom: 34px;
 }
+
+.brand {
+    font-size: 12px;
+    letter-spacing: 4px;
+    color: #60a5fa;
+    margin-bottom: 16px;
+}
+
+.dashboard-header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    color: #e2e8f0;
+    margin: 0 0 14px;
+}
+
+.dashboard-header p {
+    font-size: 14px;
+    color: #94a3b8;
+    margin: 0;
+}
+
+/* Metric card layout */
 
 .metrics {
     display: flex;
-    gap: 20px;
+    gap: 12px;
 }
+
+/* Individual metric cards */
 
 .metric-card {
     flex: 1;
-    padding: 24px;
+    padding: 18px 16px;
     background-color: rgba(20, 39, 70, 0.75);
     border: 1px solid #244570;
     border-radius: 12px;
@@ -29,17 +54,24 @@
 }
 
 .metric-card h2 {
-    font-size: 16px;
+    font-size: 13px;
+    font-weight: 400;
     color: #93b4dd;
+    margin: 0 0 22px;
 }
 
 .metric-card p {
-    font-size: 28px;
-    font-weight: bold;
+    font-size: 30px;
+    font-weight: 700;
     color: #e2e8f0;
+    margin: 0;
 }
 
 .metric-card:hover {
     border-color: #60a5fa;
     transform: translateY(-4px);
+}
+
+.metric-card .accent {
+    color: #60a5fa;
 }
