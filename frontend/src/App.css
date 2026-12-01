@@ -1,0 +1,45 @@
+.dashboard {
+    min-height: 100vh;
+    padding: 40px;
+
+    background: radial-gradient(
+        circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+        #173e77,
+        #080f23 70%
+    );
+}
+
+.dashboard h1 {
+    color: #e2e8f0;
+    margin-bottom: 30px;
+}
+
+.metrics {
+    display: flex;
+    gap: 20px;
+}
+
+.metric-card {
+    flex: 1;
+    padding: 24px;
+    background-color: rgba(20, 39, 70, 0.75);
+    border: 1px solid #244570;
+    border-radius: 12px;
+    transition: 0.2s;
+}
+
+.metric-card h2 {
+    font-size: 16px;
+    color: #93b4dd;
+}
+
+.metric-card p {
+    font-size: 28px;
+    font-weight: bold;
+    color: #e2e8f0;
+}
+
+.metric-card:hover {
+    border-color: #60a5fa;
+    transform: translateY(-4px);
+}
