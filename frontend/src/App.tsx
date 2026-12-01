@@ -3,6 +3,7 @@ import MetricCard from "./MetricCard";
 import PredictionCard from "./PredictionCard";
 import PriceChart from "./PriceChart";
 import MarketStatsCard from "./MarketStatsCard";
+import SystemStatus from "./SystemStatus";
 import "./App.css";
 
 function App() {
@@ -21,10 +22,18 @@ function App() {
             onMouseMove={handleMouseMove}
         >
             <header className="dashboard-header">
-                <div className="brand">RIVER / QUANT</div>
-                <h1>River Quant Intelligence</h1>
-                <p>Market Overview</p>
+                <div className="header-left">
+                    <div className="brand">RIVER / QUANT</div>
+                    <h1>River Quant Intelligence</h1>
+                    <p>Market Overview</p>
+                </div>
 
+                <SystemStatus
+                    marketFeed={true}
+                    database={true}
+                    predictionEngine={false}
+                    backendApi={true}
+                />
             </header>
 
             <div className="metrics">
