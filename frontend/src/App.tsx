@@ -1,0 +1,31 @@
+import type { MouseEvent } from "react";
+import MetricCard from "./MetricCard";
+import "./App.css";
+
+function App() {
+
+    function handleMouseMove(event: MouseEvent<HTMLDivElement>) {
+        const x = event.clientX;
+        const y = event.clientY;
+
+        event.currentTarget.style.setProperty("--mouse-x", `${x}px`);
+        event.currentTarget.style.setProperty("--mouse-y", `${y}px`);
+    }
+
+    return (
+        <div
+            className="dashboard"
+            onMouseMove={handleMouseMove}
+        >
+            <h1>River Quant Intelligence</h1>
+
+            <div className="metrics">
+                <MetricCard title="Bitcoin" value="$92,450" />
+                <MetricCard title="Spread" value="0.025%" />
+                <MetricCard title="Prediction" value="UP" />
+            </div>
+        </div>
+    );
+}
+
+export default App;
