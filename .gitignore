@@ -5,6 +5,9 @@
 [Aa][Gg][Ee][Nn][Tt].[Mm][Dd]
 PROJECT_KNOWLEDGE.md
 
+# Local project documentation
+/docs/
+
 # Python virtual environments and caches
 .venv/
 venv/
