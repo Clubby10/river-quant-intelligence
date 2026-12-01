@@ -1,3 +1,5 @@
+\l q/coverage.q
+
 / Calculate market measurments from validated quote observations
 .features.quoteMetrics:{[rows]
     enriched:update 
@@ -83,7 +85,7 @@
 / Build second level quote features from the running RDB
 .features.rdbSecondFeatures:{[connection;symbol;startTime;endTime;maxQuoteAge]
     if[not -16h=type maxQuoteAge;
-        '"Expected a timespan for maxQuotaeAge"];
+        '"Expected a timespan for maxQuoteAge"];
         
     if[(null maxQuoteAge) |maxQuoteAge<=0D00:00:00;
         '"maxQuoteAge must be positive"];
@@ -142,4 +144,70 @@
     
     select from enriched
         where predictionTime>=startTime
+    };
+
+/ Input must be a consecutive single-symbol timeline, checked by rollingQuoteFeatures.
+/ At t, each bucket contains recorded trades received in [t-1s;t).
+.features.tradeFeatures:{[seconds;tradeRows]
+    step:0D00:00:01;
+    totals:select
+        tradeCount1s:count i,
+        volume1s:sum size,
+        notional1s:sum price*size
+        by sym,predictionTime:step+step xbar receiveTime
+        from tradeRows;
+    work:seconds lj totals;
+    work:update
+        tradeCount1s:0^tradeCount1s,
+        volume1s:0f^volume1s,
+        notional1s:0f^notional1s
+        from work;
+    work:update
+        tradeWindowFull:i>=59,
+        tradeCount60s:60 msum tradeCount1s,
+        volume60s:60 msum volume1s,
+        notional60s:60 msum notional1s
+        from work;
+    work:update
+        tradeCount60s:?[tradeWindowFull;tradeCount60s;0Nj],
+        volume60s:?[tradeWindowFull;volume60s;0n],
+        notional60s:?[tradeWindowFull;notional60s;0n]
+        from work;
+    work:update
+        tradeIntensity60s:tradeCount60s%60f,
+        vwap60s:?[tradeWindowFull&(volume60s>0f);
+            notional60s%volume60s;0n]
+        from work;
+    delete notional1s,notional60s from work
+    };
+
+/ Combined RDB entry point; collector gap coverage is mandatory here.
+.features.rdbMarketFeatures:{[connection;symbol;startTime;endTime;maxQuoteAge]
+    if[endTime<=startTime;'"End must be after start"];
+    historyStart:startTime-0D00:01:00;
+    grid:.features.secondGrid[symbol;historyStart;endTime];
+    if[not -16h=type maxQuoteAge;'"Expected a timespan for maxQuoteAge"];
+    if[(null maxQuoteAge)|maxQuoteAge<=0D00:00:00;
+        '"maxQuoteAge must be positive"];
+    / Capture quotes and trades in one RDB request, before either can roll over.
+    packet:connection (
+        {[s;firstQuote;firstTrade;stop]
+            qrows:select from quotes where sym=s,
+                receiveTime>=firstQuote,receiveTime<stop;
+            trows:select from trades where sym=s,
+                receiveTime>=firstTrade,receiveTime<stop-0D00:00:01;
+            `quotes`trades!(qrows;trows)
+            };
+        symbol;historyStart-maxQuoteAge;historyStart-0D00:00:01;endTime);
+    seconds:.features.sampleQuotes[grid;
+        .features.quoteMetrics[packet`quotes];maxQuoteAge];
+    seconds:.features.rollingQuoteFeatures[seconds];
+    enriched:.features.tradeFeatures[seconds;packet`trades];
+    / Read gaps after the data snapshot; later-discovered gaps can invalidate rows.
+    quotePath:.Q.dd[.coverage.root;`quote_gaps.jsonl];
+    tradePath:.Q.dd[.coverage.root;`exchange_gaps.jsonl];
+    quoteCoverage:.coverage.read[quotePath;symbol;.z.p];
+    tradeCoverage:.coverage.read[tradePath;symbol;.z.p];
+    enriched:.coverage.apply[enriched;quoteCoverage;tradeCoverage];
+    select from enriched where predictionTime>=startTime
     };
