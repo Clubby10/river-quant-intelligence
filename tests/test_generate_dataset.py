@@ -90,6 +90,22 @@ trades:([]sym:n#`$"BTC/USD";receiveTime:times;price:n#100f;size:n#1f);
         assert "train     | 110" in explicit.stdout
         assert "validation| 110" in explicit.stdout
         assert "test      | 110" in explicit.stdout
+
+        # Continue beyond the highest version, ignore unrelated filenames,
+        # and preserve earlier files even when the sequence contains gaps.
+        datasets = tmp_path / "data/datasets"
+        datasets.mkdir()
+        (datasets / "btc_usd_v1").write_bytes(b"earlier dataset")
+        (datasets / "btc_usd_v3").write_bytes(b"latest dataset")
+        (datasets / "btc_usd_smoke_v99").write_bytes(b"unrelated")
+        for version in (4, 5):
+            generated = subprocess.run(command + ["--minutes", "5"],
+                                       capture_output=True, text=True, timeout=30)
+            assert generated.returncode == 0, generated.stdout + generated.stderr
+            assert (datasets / f"btc_usd_v{version}").is_file()
+            assert f"btc_usd_v{version}" in generated.stdout
+        assert (datasets / "btc_usd_v1").read_bytes() == b"earlier dataset"
+        assert (datasets / "btc_usd_v3").read_bytes() == b"latest dataset"
     finally:
         process.terminate()
         try:

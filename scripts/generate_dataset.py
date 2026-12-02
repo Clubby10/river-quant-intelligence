@@ -1,6 +1,8 @@
 """Build a verified q dataset from observations still held in the local RDB.
 
 Run with --help for automatic-window and explicit UTC-boundary options.
+
+.venv/bin/python scripts/generate_dataset.py --minutes 10
 """
 
 import argparse
@@ -8,6 +10,7 @@ from datetime import datetime, timezone
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -43,7 +46,8 @@ def parse_args(argv=None):
     parser.add_argument("--max-quote-age", type=positive_seconds, default=5,
                         help="Maximum quote age in seconds (default: 5)")
     parser.add_argument("--threshold-bps", type=float, default=1.0)
-    parser.add_argument("--output", type=Path, help="New output file; relative paths use the project root")
+    parser.add_argument("--output", type=Path,
+                        help="Optional filename; default: data/datasets/<symbol>_v<next number>")
     for name in ("start", "validation-start", "test-start", "end"):
         parser.add_argument("--" + name, type=utc_timestamp)
     args = parser.parse_args(argv)
@@ -64,23 +68,39 @@ def parse_args(argv=None):
     return args
 
 
+def publish_sequential(staged: Path, directory: Path, symbol: str) -> Path:
+    """Publish after the highest existing version, without overwriting races."""
+    prefix = re.sub(r"[^a-z0-9]+", "_", symbol.lower()).strip("_") or "dataset"
+    pattern = re.compile(re.escape(prefix) + r"_v([0-9]+)")
+    versions = [int(match.group(1)) for entry in directory.iterdir()
+                if (match := pattern.fullmatch(entry.name))]
+    version = max(versions, default=0) + 1
+    while True:
+        output = directory / f"{prefix}_v{version}"
+        try:
+            os.link(staged, output)
+            return output
+        except FileExistsError:
+            version += 1
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     executable = shutil.which("q")
     if executable is None:
         print("Error: q is not on PATH. Use the same environment as your pipeline.", file=sys.stderr)
         return 1
-    name = "dataset_" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    output = args.output or Path("data/datasets") / name
-    if not output.is_absolute():
+    output = args.output
+    if output is not None and not output.is_absolute():
         output = ROOT / output
+    directory = output.parent if output is not None else ROOT / "data/datasets"
     try:
-        if output.exists() or output.is_symlink():
+        if output is not None and (output.exists() or output.is_symlink()):
             raise FileExistsError(f"Refusing to overwrite {output}")
-        output.parent.mkdir(parents=True, exist_ok=True)
+        directory.mkdir(parents=True, exist_ok=True)
         # q saves and verifies a staging file. A hard link publishes it without
         # overwriting a dataset created concurrently under the same name.
-        with tempfile.TemporaryDirectory(prefix=".dataset-", dir=output.parent) as temporary:
+        with tempfile.TemporaryDirectory(prefix=".dataset-", dir=directory) as temporary:
             staged = Path(temporary) / "bundle"
             env = os.environ.copy()
             env.update({
@@ -100,7 +120,10 @@ def main(argv=None) -> int:
             )
             if result.returncode:
                 return 1
-            os.link(staged, output)
+            if output is None:
+                output = publish_sequential(staged, directory, args.symbol)
+            else:
+                os.link(staged, output)
         print(f"Saved and verified: {output}")
         return 0
     except (OSError, subprocess.TimeoutExpired) as exc:
