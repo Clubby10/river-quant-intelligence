@@ -30,7 +30,7 @@ def load_dataset(path: str | Path) -> tuple[dict, dict[str, pd.DataFrame]]:
     dataset_path = dataset_path.resolve()
 
     if not dataset_path.is_file():
-        raise FileExistsError(f"Dataset not found: {dataset_path}")
+        raise FileNotFoundError(f"Dataset not found: {dataset_path}")
 
     bundle = kx.q("{get hsym x}", kx.SymbolAtom(str(dataset_path)),)
 
