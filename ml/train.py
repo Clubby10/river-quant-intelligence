@@ -13,6 +13,7 @@ from sklearn.preprocessing import StandardScaler
 
 from .dataset import LABELS, load_dataset, make_xy, validate_chronology
 from .evaluate import evaluate_classifier
+from .artifacts import save_artifact
 
 def train_dummy(X_train: pd.DataFrame, y_train: pd.Series,) -> DummyClassifier:
     missing_classes = LABELS - set(y_train)
@@ -58,6 +59,7 @@ def print_evaluation(name: str, results: dict) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
+    parser.add_argument("--save-model", action="store_true", help="Save and verify the experimental logistic-regression pipeline",)
     args = parser.parse_args()
 
     metadata, splits = load_dataset(args.dataset)
@@ -100,6 +102,17 @@ def main() -> None:
     scaler = models["logistic_regression"].named_steps["scaler"]
 
     print(f"\nRows used to fit the scaler: {int(scaler.n_samples_seen_)}")
+
+    if args.save_model:
+        output = save_artifact(
+            model=models["logistic_regression"],
+            dataset_path=args.dataset,
+            dataset_metadata=metadata,
+            validation_metrics=comparison.to_dict(orient="index"),
+            X_check=X_validation,
+        )
+        print("\nReload verification passed.")
+        print(f"Saved experimental model: {output}")
 
 if __name__ == "__main__":
     main()
