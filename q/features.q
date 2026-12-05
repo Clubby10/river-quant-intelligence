@@ -181,33 +181,113 @@
     delete notional1s,notional60s from work
     };
 
-/ Combined RDB entry point; collector gap coverage is mandatory here.
-.features.rdbMarketFeatures:{[connection;symbol;startTime;endTime;maxQuoteAge]
-    if[endTime<=startTime;'"End must be after start"];
-    historyStart:startTime-0D00:01:00;
-    grid:.features.secondGrid[symbol;historyStart;endTime];
-    if[not -16h=type maxQuoteAge;'"Expected a timespan for maxQuoteAge"];
+/ Validate the inputs shared by live and historical feature builders.
+.features.checkMarketWindow:{[symbol;startTime;endTime;maxQuoteAge]
+    if[not -11h=type symbol;
+        '"Expected a symbol atom"];
+
+    if[null symbol;
+        '"Symbol must not be empty"];
+
+    if[not all -12h=type each (startTime;endTime);
+        '"Expected timestamp boundaries"];
+
+    if[any null (startTime;endTime);
+        '"Boundaries must not be null"];
+
+    if[endTime<=startTime;
+        '"End must be after start"];
+
+    if[not (startTime;endTime)~0D00:00:01 xbar (startTime;endTime);
+        '"Boundaries must be whole seconds"];
+
+    if[not -16h=type maxQuoteAge;
+        '"Expected a timespan for maxQuoteAge"];
+
     if[(null maxQuoteAge)|maxQuoteAge<=0D00:00:00;
         '"maxQuoteAge must be positive"];
-    / Capture quotes and trades in one RDB request, before either can roll over.
-    packet:connection (
-        {[s;firstQuote;firstTrade;stop]
-            qrows:select from quotes where sym=s,
-                receiveTime>=firstQuote,receiveTime<stop;
-            trows:select from trades where sym=s,
-                receiveTime>=firstTrade,receiveTime<stop-0D00:00:01;
-            `quotes`trades!(qrows;trows)
-            };
-        symbol;historyStart-maxQuoteAge;historyStart-0D00:00:01;endTime);
-    seconds:.features.sampleQuotes[grid;
-        .features.quoteMetrics[packet`quotes];maxQuoteAge];
+
+    ::
+    };
+
+/ Build features from a packet containing raw quote and trade tables.
+.features.marketFromRows:{[packet;symbol;startTime;endTime;maxQuoteAge]
+    .features.checkMarketWindow[
+        symbol;startTime;endTime;maxQuoteAge];
+
+    historyStart:startTime-0D00:01:00;
+    firstQuote:historyStart-maxQuoteAge;
+    firstTrade:historyStart-0D00:00:01;
+    tradeStop:endTime-0D00:00:01;
+
+    qrows:packet`quotes;
+    trows:packet`trades;
+
+    qrows:select from qrows
+        where sym=symbol,
+            receiveTime>=firstQuote,
+            receiveTime<endTime;
+
+    trows:select from trows
+        where sym=symbol,
+            receiveTime>=firstTrade,
+            receiveTime<tradeStop;
+
+    grid:.features.secondGrid[symbol;historyStart;endTime];
+
+    seconds:.features.sampleQuotes[
+        grid;
+        .features.quoteMetrics[qrows];
+        maxQuoteAge];
+
     seconds:.features.rollingQuoteFeatures[seconds];
-    enriched:.features.tradeFeatures[seconds;packet`trades];
-    / Read gaps after the data snapshot; later-discovered gaps can invalidate rows.
+
+    enriched:.features.tradeFeatures[seconds;trows];
+
     quotePath:.Q.dd[.coverage.root;`quote_gaps.jsonl];
     tradePath:.Q.dd[.coverage.root;`exchange_gaps.jsonl];
+
     quoteCoverage:.coverage.read[quotePath;symbol;.z.p];
     tradeCoverage:.coverage.read[tradePath;symbol;.z.p];
-    enriched:.coverage.apply[enriched;quoteCoverage;tradeCoverage];
+
+    enriched:.coverage.apply[
+        enriched;
+        quoteCoverage;
+        tradeCoverage];
+
     select from enriched where predictionTime>=startTime
+    };
+
+/ Capture both feeds in one RDB request, then use shared calculations.
+.features.rdbMarketFeatures:{[connection;symbol;startTime;endTime;maxQuoteAge]
+    .features.checkMarketWindow[
+        symbol;startTime;endTime;maxQuoteAge];
+
+    historyStart:startTime-0D00:01:00;
+
+    packet:connection (
+        {[s;firstQuote;firstTrade;stop]
+            qrows:select from quotes
+                where sym=s,
+                    receiveTime>=firstQuote,
+                    receiveTime<stop;
+
+            trows:select from trades
+                where sym=s,
+                    receiveTime>=firstTrade,
+                    receiveTime<stop-0D00:00:01;
+
+            `quotes`trades!(qrows;trows)
+            };
+        symbol;
+        historyStart-maxQuoteAge;
+        historyStart-0D00:00:01;
+        endTime);
+
+    .features.marketFromRows[
+        packet;
+        symbol;
+        startTime;
+        endTime;
+        maxQuoteAge]
     };

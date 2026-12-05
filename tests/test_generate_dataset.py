@@ -45,6 +45,24 @@ times:2026.11.30D12:00:00+0D00:00:01*til n;
 quotes:([]sym:n#`$"BTC/USD";receiveTime:times;eventTime:times;bid:n#99f;ask:n#101f;bidSize:n#1f;askSize:n#1f);
 trades:([]sym:n#`$"BTC/USD";receiveTime:times;price:n#100f;size:n#1f);
 ''')
+    archive_root = tmp_path / "data/hdb"
+    (archive_root / "2026.11.30").mkdir(parents=True)
+
+    with server.open("a") as script:
+        script.write(
+            "\n.hdb.root:hsym `$"
+            + json.dumps(str(archive_root))
+            + ";\n"
+        )
+        script.write("""
+.quoteArchive.days:{[]enlist 2026.11.30};
+
+quotes:update quoteId:n?0Ng from quotes;
+trades:update eventTime:receiveTime,tradeId:til n from trades;
+
+.hdb.tradesForDay:{[day]trades};
+.hdb.quotesForDay:{[day]quotes};
+""")
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
@@ -91,6 +109,52 @@ trades:([]sym:n#`$"BTC/USD";receiveTime:times;price:n#100f;size:n#1f);
         assert "validation| 110" in explicit.stdout
         assert "test      | 110" in explicit.stdout
 
+        historical = subprocess.run(
+            command + [
+                "--source", "hdb",
+                "--start", "2026-11-30T12:02:00Z",
+                "--validation-start", "2026-11-30T12:04:00Z",
+                "--test-start", "2026-11-30T12:06:00Z",
+                "--end", "2026-11-30T12:08:00Z",
+                "--output", "data/historical",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+        assert historical.returncode == 0, (
+            historical.stdout + historical.stderr
+        )
+        assert "Source: hdb" in historical.stdout
+        assert "train     | 110" in historical.stdout
+
+        check = tmp_path / "verify_sources.q"
+
+        check.write_text(
+            'a:get hsym `$'
+            + json.dumps(str(tmp_path / "data/explicit"))
+            + ';\n'
+            + 'b:get hsym `$'
+            + json.dumps(str(tmp_path / "data/historical"))
+            + ';\n'
+            + 'if[not a[`splits]~b[`splits];\'"Split mismatch"];\n'
+            + 'if[not `hdb=b[`metadata]`source;\'"Wrong source"];\n'
+            + 'if[not `archiveCatalog in key b`metadata;'
+            + '\'"Missing archive metadata"];\n'
+            + 'exit 0;\n'
+        )
+
+        verified = subprocess.run(
+            [Q, str(check), "-q"],
+            capture_output=True,
+            text=True,
+        )
+
+        assert verified.returncode == 0, (
+            verified.stdout + verified.stderr
+        )
+
         # Continue beyond the highest version, ignore unrelated filenames,
         # and preserve earlier files even when the sequence contains gaps.
         datasets = tmp_path / "data/datasets"
@@ -113,3 +177,18 @@ trades:([]sym:n#`$"BTC/USD";receiveTime:times;price:n#100f;size:n#1f);
         except subprocess.TimeoutExpired:
             process.kill()
             process.communicate()
+
+def test_hdb_requires_explicit_boundaries():
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/generate_dataset.py"),
+            "--source",
+            "hdb",
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 2
+    assert "HDB datasets require" in result.stderr

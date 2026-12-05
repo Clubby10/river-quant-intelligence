@@ -1,4 +1,7 @@
-"""Build a verified q dataset from observations still held in the local RDB.
+"""Build a verified q dataset from RDB or archived HDB observations
+
+RDB mode support automatic recent windows
+HDB mode need explicit UTC split coundaris
 
 Run with --help for automatic-window and explicit UTC-boundary options.
 
@@ -40,7 +43,8 @@ def positive_seconds(value: str) -> int:
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--symbol", default="BTC/USD")
-    parser.add_argument("--port", type=int, default=5001, help="Local RDB port (default: 5001)")
+    parser.add_argument("--source", choices=("rdb", "hdb"), default="rdb",)
+    parser.add_argument("--port", type=int, help="Default: RDB 5001; HDB 5012",)
     parser.add_argument("--minutes", type=positive_seconds, default=60,
                         help="Maximum recent window in automatic mode (default: 60 minutes)")
     parser.add_argument("--max-quote-age", type=positive_seconds, default=5,
@@ -48,10 +52,15 @@ def parse_args(argv=None):
     parser.add_argument("--threshold-bps", type=float, default=1.0)
     parser.add_argument("--output", type=Path,
                         help="Optional filename; default: data/datasets/<symbol>_v<next number>")
+    
     for name in ("start", "validation-start", "test-start", "end"):
         parser.add_argument("--" + name, type=utc_timestamp)
     args = parser.parse_args(argv)
+
+    if args.port is None:
+        args.port = 5012 if args.source == "hdb" else 5001
     bounds = [args.start, args.validation_start, args.test_start, args.end]
+
     if any(x is not None for x in bounds):
         if not all(x is not None for x in bounds):
             parser.error("Explicit mode requires --start, --validation-start, --test-start and --end")
@@ -59,6 +68,14 @@ def parse_args(argv=None):
             parser.error("Timestamp boundaries must increase")
         if args.end > datetime.now(timezone.utc):
             parser.error("--end must be in the past")
+
+    if args.source == "hdb":
+        if not all(x is not None for x in bounds):
+            parser.error("HDB datasets require all four explicit boundaries")
+        midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        if args.end > midnight:
+            parser.error("HDB dataset must end by the start of the current UTC day")
+    
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     if not math.isfinite(args.threshold_bps) or args.threshold_bps < 0:
@@ -110,6 +127,7 @@ def main(argv=None) -> int:
                 "RQI_DATASET_MAX_AGE": str(args.max_quote_age),
                 "RQI_DATASET_THRESHOLD": str(args.threshold_bps),
                 "RQI_DATASET_OUTPUT": str(staged),
+                "RQI_DATASET_SOURCE": args.source,
             })
             for key, value in zip(("START", "VALIDATION", "TEST", "END"),
                                   (args.start, args.validation_start, args.test_start, args.end)):

@@ -1,4 +1,4 @@
-\l q/features.q
+\l q/historical.q
 
 / Look ahead 10 seconds
 .dataset.horizon:0D00:00:10;
@@ -90,7 +90,7 @@
     `train`validation`test!(train;validation;test)
     };
 
-.dataset.fromRdb:{[connection;symbol;bounds;maxQuoteAge;thresholdBps]
+.dataset.checkBounds:{[bounds]
     if[not 12h=type bounds;
         '"Expected four timestamp boundaries"];
 
@@ -109,12 +109,11 @@
     if[last[bounds]>.z.p;
         '"Dataset end must be in the past"];
 
-    rows:.features.rdbMarketFeatures[
-        connection;
-        symbol;
-        first bounds;
-        last bounds;
-        maxQuoteAge];
+    ::
+    };
+
+.dataset.build:{[rows;source;symbol;bounds;maxQuoteAge;thresholdBps]
+    .dataset.checkBounds[bounds];
 
     labeled:.dataset.label[rows;thresholdBps];
 
@@ -125,16 +124,64 @@
         bounds 3];
 
     metadata:
-        `version`createdAt`source`symbol`bounds`horizon`thresholdBps`maxQuoteAge`featureColumns!
-        (1j;
-         .z.p;
-         `rdb;
-         symbol;
-         bounds;
-         .dataset.horizon;
-         thresholdBps;
-         maxQuoteAge;
-         .dataset.featureColumns);
+        `version`createdAt`source`symbol`bounds`horizon`thresholdBps`maxQuoteAge`featureColumns!(
+            1j;
+            .z.p;
+            source;
+            symbol;
+            bounds;
+            .dataset.horizon;
+            thresholdBps;
+            maxQuoteAge;
+            .dataset.featureColumns
+            );
 
     `metadata`splits!(metadata;splits)
+    };
+
+.dataset.fromRdb:{[connection;symbol;bounds;maxQuoteAge;thresholdBps]
+    .dataset.checkBounds[bounds];
+
+    rows:.features.rdbMarketFeatures[
+        connection;
+        symbol;
+        first bounds;
+        last bounds;
+        maxQuoteAge];
+
+    .dataset.build[
+        rows;
+        `rdb;
+        symbol;
+        bounds;
+        maxQuoteAge;
+        thresholdBps]
+    };
+
+.dataset.fromHdb:{[connection;symbol;bounds;maxQuoteAge;thresholdBps]
+    .dataset.checkBounds[bounds];
+
+    packet:.historical.featurePacket[
+        connection;
+        symbol;
+        first bounds;
+        last bounds;
+        maxQuoteAge];
+
+    bundle:.dataset.build[
+        packet`features;
+        `hdb;
+        symbol;
+        bounds;
+        maxQuoteAge;
+        thresholdBps];
+
+    metadata:bundle`metadata;
+
+    metadata[`archiveCatalog]:packet`catalog;
+    metadata[`archiveReadBounds]:(packet`readStart;packet`readEnd);
+
+    bundle[`metadata]:metadata;
+
+    bundle
     };
