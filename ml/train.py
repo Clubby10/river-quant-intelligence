@@ -43,6 +43,26 @@ def train_logistic_regression(X_train: pd.DataFrame, y_train: pd.Series) -> Pipe
 
     return model
 
+def train_balanced_logistic_regression(X_train: pd.DataFrame, y_train: pd.Series,) -> Pipeline:
+    missing_classes = LABELS - set(y_train)
+
+    if missing_classes:
+        raise ValueError(f"Training data is missing classes: {sorted(missing_classes)}")
+
+    model = Pipeline(steps=[
+        ("scaler", StandardScaler()),
+        ( "classifier",
+         LogisticRegression(
+             C=1.0, class_weight="balanced", max_iter=1000,
+         ),),
+    ])
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ConvergenceWarning)
+        model.fit(X_train, y_train)
+
+    return model
+
 def print_evaluation(name: str, results: dict) -> None:
     print(f"\nModel: {name}")
 

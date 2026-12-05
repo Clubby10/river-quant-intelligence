@@ -19,7 +19,7 @@ from .dataset import (
     validate_chronology,
 )
 from .evaluate import evaluate_classifier
-from .train import train_dummy, train_logistic_regression
+from .train import train_dummy, train_logistic_regression, train_balanced_logistic_regression
 
 
 def sha256_file(path: Path) -> str:
@@ -125,6 +125,189 @@ def evaluate_folds(folds: list) -> tuple[list[dict], dict]:
         )
 
     return records, settings
+
+def compare_class_weights(dataset_path: str, first_validation: str, window_minutes: int = 60, fold_count: int = 3) -> Path:
+    source = Path(dataset_path).expanduser()
+
+    if not source.is_absolute():
+        source = PROJECT_ROOT / source
+
+    source = source.resolve()
+    dataset_hash = sha256_file(source)
+
+    metadata, splits = load_dataset(source)
+    validate_chronology(splits)
+
+    development = splits["train"].copy()
+
+    for column in ("predictionTime", "labelEnd"):
+        development[column] = pd.to_datetime(
+            development[column], utc=True
+        )
+
+    first = pd.Timestamp(first_validation)
+
+    if pd.isna(first) or first.tzinfo is None:
+        raise ValueError("First validation time must include a timezone")
+
+    first = first.tz_convert("UTC")
+
+    folds = build_folds(
+        development,
+        first,
+        pd.Timedelta(minutes=window_minutes),
+        fold_count,
+        pd.to_datetime(metadata["bounds"][1], utc=True),
+    )
+
+    # Reuse the existing dummy and ordinary logistic evaluations.
+    records, settings = evaluate_folds(folds)
+
+    # Add the balanced candidate on exactly the same folds.
+    for number, start, end, train, validation in folds:
+        X_train, y_train = make_xy(train)
+        X_validation, y_validation = make_xy(validation)
+
+        model = train_balanced_logistic_regression(
+            X_train, y_train
+        )
+
+        scaler = model.named_steps["scaler"]
+
+        if int(scaler.n_samples_seen_) != len(X_train):
+            raise ValueError("Balanced scaler training-row count mismatch")
+
+        settings["logistic_balanced"] = {
+            "scaler": scaler.get_params(),
+            "classifier": model.named_steps["classifier"].get_params(),
+        }
+
+        scores = evaluate_classifier(
+            model, X_validation, y_validation
+        )
+
+        counts = pd.Series(
+            model.predict(X_validation)
+        ).value_counts()
+
+        training_counts = y_train.value_counts()
+
+        records.append({
+            "fold": number,
+            "model": "logistic_balanced",
+            "validation_start": start.isoformat(),
+            "validation_end": end.isoformat(),
+            "training_rows": len(train),
+            "validation_rows": len(validation),
+            "class_weights": {
+                label: len(y_train) / (
+                    len(LABELS) * int(training_counts[label])
+                )
+                for label in sorted(LABELS)
+            },
+            "accuracy": scores["accuracy"],
+            "macro_f1": scores["macro_f1"],
+            "log_loss": scores["log_loss"],
+            "pred_down": int(counts.get("down", 0)),
+            "pred_unchanged": int(counts.get("unchanged", 0)),
+            "pred_up": int(counts.get("up", 0)),
+            "confusion_matrix": scores["confusion_matrix"]
+            .to_numpy()
+            .tolist(),
+        })
+
+        print(f"Completed balanced candidate for fold {number}")
+
+    # Derive unchanged-class metrics for every candidate.
+    unchanged_index = sorted(LABELS).index("unchanged")
+
+    for record in records:
+        matrix = record["confusion_matrix"]
+        correct = matrix[unchanged_index][unchanged_index]
+        actual = sum(matrix[unchanged_index])
+        predicted = sum(row[unchanged_index] for row in matrix)
+
+        precision = correct / predicted if predicted else 0.0
+        recall = correct / actual if actual else 0.0
+
+        record["unchanged_precision"] = precision
+        record["unchanged_recall"] = recall
+        record["unchanged_f1"] = (
+            2 * precision * recall / (precision + recall)
+            if precision + recall
+            else 0.0
+        )
+
+    if sha256_file(source) != dataset_hash:
+        raise RuntimeError("Dataset changed during evaluation")
+
+    report = {
+        "format_version": 1,
+        "experiment": "class_weight_comparison",
+        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "dataset_path": str(source),
+        "dataset_sha256": dataset_hash,
+        "source_sha256": {
+            name: sha256_file(PROJECT_ROOT / "ml" / name)
+            for name in (
+                "train.py",
+                "walk_forward.py",
+                "dataset.py",
+                "evaluate.py",
+                "artifacts.py",
+            )
+        },
+        "versions": runtime_versions(),
+        "scope": "internal folds within original training split",
+        "primary_metric": "macro_f1",
+        "feature_columns": list(FEATURE_COLUMNS),
+        "class_order": sorted(LABELS),
+        "first_validation": first.isoformat(),
+        "window_minutes": window_minutes,
+        "fold_count": fold_count,
+        "model_settings": settings,
+        "results": records,
+    }
+
+    directory = PROJECT_ROOT / "data" / "experiments"
+    directory.mkdir(parents=True, exist_ok=True)
+
+    output = directory / f"class_weights_{uuid4().hex}.json"
+    serialized = json.dumps(report, indent=2, allow_nan=False)
+
+    with output.open("x") as stream:
+        stream.write(serialized + "\n")
+
+    table = pd.DataFrame(records)
+
+    metrics = [
+        "accuracy",
+        "macro_f1",
+        "log_loss",
+        "unchanged_precision",
+        "unchanged_recall",
+        "unchanged_f1",
+    ]
+    counts = ["pred_down", "pred_unchanged", "pred_up"]
+
+    print("\nResults by fold:")
+    print(
+        table.set_index(["fold", "model"])
+        .sort_index()[metrics + counts]
+        .to_string(float_format=lambda value: f"{value:.4f}")
+    )
+
+    print("\nMean scores across folds:")
+    print(
+        table.groupby("model")[metrics]
+        .mean()
+        .to_string(float_format=lambda value: f"{value:.4f}")
+    )
+
+    print(f"\nSaved comparison: {output}")
+    print("Outer validation and test performance were not evaluated.")
+
+    return output
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
