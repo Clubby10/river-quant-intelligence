@@ -10,6 +10,7 @@ from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from sklearn.ensemble import RandomForestClassifier
 
 from .dataset import LABELS, load_dataset, make_xy, validate_chronology
 from .evaluate import evaluate_classifier
@@ -60,6 +61,27 @@ def train_balanced_logistic_regression(X_train: pd.DataFrame, y_train: pd.Series
     with warnings.catch_warnings():
         warnings.simplefilter("error", ConvergenceWarning)
         model.fit(X_train, y_train)
+
+    return model
+
+def train_random_forest(X_train: pd.DataFrame, y_train: pd.Series) -> RandomForestClassifier:
+    missing_classes = LABELS - set(y_train)
+
+    if missing_classes:
+        raise ValueError(f"Training data is missing classes: {sorted(missing_classes)}")
+
+    model = RandomForestClassifier(
+        n_estimators=100,
+        max_depth=5,
+        min_samples_leaf=50,
+        max_features="sqrt",
+        bootstrap=True,
+        class_weight=None,
+        random_state=42,
+        n_jobs=2,
+    )
+
+    model.fit(X_train, y_train)
 
     return model
 

@@ -19,7 +19,7 @@ from .dataset import (
     validate_chronology,
 )
 from .evaluate import evaluate_classifier
-from .train import train_dummy, train_logistic_regression, train_balanced_logistic_regression
+from .train import train_dummy, train_logistic_regression, train_balanced_logistic_regression, train_random_forest
 
 
 def sha256_file(path: Path) -> str:
@@ -273,6 +273,199 @@ def compare_class_weights(dataset_path: str, first_validation: str, window_minut
     directory.mkdir(parents=True, exist_ok=True)
 
     output = directory / f"class_weights_{uuid4().hex}.json"
+    serialized = json.dumps(report, indent=2, allow_nan=False)
+
+    with output.open("x") as stream:
+        stream.write(serialized + "\n")
+
+    table = pd.DataFrame(records)
+
+    metrics = [
+        "accuracy",
+        "macro_f1",
+        "log_loss",
+        "unchanged_precision",
+        "unchanged_recall",
+        "unchanged_f1",
+    ]
+    counts = ["pred_down", "pred_unchanged", "pred_up"]
+
+    print("\nResults by fold:")
+    print(
+        table.set_index(["fold", "model"])
+        .sort_index()[metrics + counts]
+        .to_string(float_format=lambda value: f"{value:.4f}")
+    )
+
+    print("\nMean scores across folds:")
+    print(
+        table.groupby("model")[metrics]
+        .mean()
+        .to_string(float_format=lambda value: f"{value:.4f}")
+    )
+
+    print(f"\nSaved comparison: {output}")
+    print("Outer validation and test performance were not evaluated.")
+
+    return output
+
+def compare_random_forest(
+    dataset_path: str,
+    first_validation: str,
+    window_minutes: int = 60,
+    fold_count: int = 3,
+) -> Path:
+    source = Path(dataset_path).expanduser()
+
+    if not source.is_absolute():
+        source = PROJECT_ROOT / source
+
+    source = source.resolve()
+    dataset_hash = sha256_file(source)
+
+    metadata, splits = load_dataset(source)
+    validate_chronology(splits)
+
+    development = splits["train"].copy()
+
+    for column in ("predictionTime", "labelEnd"):
+        development[column] = pd.to_datetime(
+            development[column], utc=True
+        )
+
+    first = pd.Timestamp(first_validation)
+
+    if pd.isna(first) or first.tzinfo is None:
+        raise ValueError("First validation time must include a timezone")
+
+    first = first.tz_convert("UTC")
+
+    folds = build_folds(
+        development,
+        first,
+        pd.Timedelta(minutes=window_minutes),
+        fold_count,
+        pd.to_datetime(metadata["bounds"][1], utc=True),
+    )
+
+    trainers = {
+        "dummy": train_dummy,
+        "logistic": train_logistic_regression,
+        "logistic_balanced": train_balanced_logistic_regression,
+        "random_forest": train_random_forest,
+    }
+
+    records = []
+    settings = {}
+    unchanged_index = sorted(LABELS).index("unchanged")
+
+    for number, start, end, train, validation in folds:
+        X_train, y_train = make_xy(train)
+        X_validation, y_validation = make_xy(validation)
+
+        for name, trainer in trainers.items():
+            model = trainer(X_train, y_train)
+
+            if name in ("logistic", "logistic_balanced"):
+                scaler = model.named_steps["scaler"]
+
+                if int(scaler.n_samples_seen_) != len(X_train):
+                    raise ValueError(
+                        f"{name}: scaler training-row count mismatch"
+                    )
+
+                settings[name] = {
+                    step: estimator.get_params()
+                    for step, estimator in model.named_steps.items()
+                }
+            else:
+                settings[name] = model.get_params()
+
+            scores = evaluate_classifier(
+                model, X_validation, y_validation
+            )
+
+            counts = pd.Series(
+                model.predict(X_validation)
+            ).value_counts()
+
+            matrix = scores["confusion_matrix"].to_numpy()
+            correct = int(matrix[unchanged_index, unchanged_index])
+            actual = int(matrix[unchanged_index, :].sum())
+            predicted = int(matrix[:, unchanged_index].sum())
+
+            precision = correct / predicted if predicted else 0.0
+            recall = correct / actual if actual else 0.0
+            unchanged_f1 = (
+                2 * precision * recall / (precision + recall)
+                if precision + recall
+                else 0.0
+            )
+
+            records.append({
+                "fold": number,
+                "model": name,
+                "validation_start": start.isoformat(),
+                "validation_end": end.isoformat(),
+                "training_rows": len(train),
+                "validation_rows": len(validation),
+                "training_class_counts": {
+                    label: int((y_train == label).sum())
+                    for label in sorted(LABELS)
+                },
+                "accuracy": scores["accuracy"],
+                "macro_f1": scores["macro_f1"],
+                "log_loss": scores["log_loss"],
+                "unchanged_precision": precision,
+                "unchanged_recall": recall,
+                "unchanged_f1": unchanged_f1,
+                "pred_down": int(counts.get("down", 0)),
+                "pred_unchanged": int(counts.get("unchanged", 0)),
+                "pred_up": int(counts.get("up", 0)),
+                "confusion_matrix": matrix.tolist(),
+            })
+
+        print(
+            f"Completed fold {number}: "
+            f"{len(train)} training, "
+            f"{len(validation)} evaluation rows"
+        )
+
+    if sha256_file(source) != dataset_hash:
+        raise RuntimeError("Dataset changed during evaluation")
+
+    report = {
+        "format_version": 1,
+        "experiment": "random_forest_comparison",
+        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "dataset_path": str(source),
+        "dataset_sha256": dataset_hash,
+        "source_sha256": {
+            name: sha256_file(PROJECT_ROOT / "ml" / name)
+            for name in (
+                "train.py",
+                "walk_forward.py",
+                "dataset.py",
+                "evaluate.py",
+                "artifacts.py",
+            )
+        },
+        "versions": runtime_versions(),
+        "scope": "internal folds within original training split",
+        "primary_metric": "macro_f1",
+        "feature_columns": list(FEATURE_COLUMNS),
+        "class_order": sorted(LABELS),
+        "first_validation": first.isoformat(),
+        "window_minutes": window_minutes,
+        "fold_count": fold_count,
+        "model_settings": settings,
+        "results": records,
+    }
+
+    directory = PROJECT_ROOT / "data" / "experiments"
+    directory.mkdir(parents=True, exist_ok=True)
+
+    output = directory / f"random_forest_{uuid4().hex}.json"
     serialized = json.dumps(report, indent=2, allow_nan=False)
 
     with output.open("x") as stream:
