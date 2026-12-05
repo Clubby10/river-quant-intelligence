@@ -10,7 +10,7 @@ from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassifier
 
 from .dataset import LABELS, load_dataset, make_xy, validate_chronology
 from .evaluate import evaluate_classifier
@@ -79,6 +79,21 @@ def train_random_forest(X_train: pd.DataFrame, y_train: pd.Series) -> RandomFore
         class_weight=None,
         random_state=42,
         n_jobs=2,
+    )
+
+    model.fit(X_train, y_train)
+
+    return model
+
+def train_gradient_boosting(X_train: pd.DataFrame, y_train: pd.Series) -> HistGradientBoostingClassifier:
+    missing_classes = LABELS - set(y_train)
+
+    if missing_classes:
+        raise ValueError(f"Training data is missing classes: {sorted(missing_classes)}")
+
+    model = HistGradientBoostingClassifier(
+        early_stopping=False,
+        random_state=42,
     )
 
     model.fit(X_train, y_train)

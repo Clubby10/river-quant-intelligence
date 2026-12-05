@@ -43,3 +43,4 @@ k4.lic
 # Local market data and database snapshots
 /data/
 .vscode/settings.json
+.venv
