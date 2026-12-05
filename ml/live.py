@@ -131,7 +131,7 @@ def process_target(handle, predictor: MarketPredictor, database: sqlite3.Connect
         LOGGER.info("Skipped %s: prediction finished too late", target)
         return
 
-    processing_ms = (time.perf_counter() - started) * 100
+    processing_ms = (time.perf_counter() - started) * 1000
 
     inserted = store_prediction(database, 
                                 prediction,
