@@ -21,6 +21,7 @@ LOGGER = logging.getLogger(__name__)
 
 POLL_SECONDS = 0.25
 MAX_DECISION_LAG = pd.Timedelta(seconds=3)
+PREDICTION_INTERVAL = pd.Timedelta(seconds=10)
 
 DEFAULT_LOG = PROJECT_ROOT / "data" / "predictions" / "live.sqlite3"
 
@@ -152,7 +153,8 @@ def run_live(handle, predictor: MarketPredictor, database: sqlite3.Connection, m
     last_attempted = None
 
     while True:
-        target = (pd.Timestamp.now(tz="UTC").floor("s") - pd.Timedelta(seconds=1))
+        latest_complete_second = pd.Timestamp.now(tz="UTC").floor("s") - pd.Timedelta(seconds=1)
+        target = latest_complete_second.floor(PREDICTION_INTERVAL)
 
         if last_attempted is None or target > last_attempted:
             last_attempted = target
