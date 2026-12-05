@@ -1,3 +1,5 @@
+\l q/features.q
+
 / List event dates with published trade or quote partitions.
 .historical.catalog:{[connection]
     connection ({[unused]
@@ -164,5 +166,48 @@
         catalog;
         tradeRows;
         quoteRows
+        )
+    };
+
+/ Read expanded archive history and return features with source context.
+.historical.featurePacket:{[connection;symbol;startTime;endTime;maxQuoteAge]
+    .features.checkMarketWindow[
+        symbol;startTime;endTime;maxQuoteAge];
+
+    historyStart:startTime-0D00:01:00;
+
+    readStart:historyStart-(maxQuoteAge|0D00:00:01);
+
+    packet:.historical.readWindow[
+        connection;
+        symbol;
+        readStart;
+        endTime];
+
+    firstDay:`date$readStart;
+    lastDay:`date$endTime-0D00:00:00.000000001;
+
+    requiredDays:firstDay+til 1+lastDay-firstDay;
+
+    catalog:packet`catalog;
+
+    published:exec eventDate from catalog
+        where tradesPublished,quotesPublished;
+
+    if[not all requiredDays in published;
+        '"Expanded window includes a date without both published feeds"];
+
+    features:.features.marketFromRows[
+        packet;
+        symbol;
+        startTime;
+        endTime;
+        maxQuoteAge];
+
+    `features`catalog`readStart`readEnd!(
+        features;
+        catalog;
+        readStart;
+        endTime
         )
     };
