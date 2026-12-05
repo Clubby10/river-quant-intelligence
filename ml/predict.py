@@ -19,6 +19,7 @@ class MarketPredictor:
 
         self.symbol = artifact["dataset_metadata"]["symbol"]
         self.horizon = artifact["dataset_metadata"]["horizon"]
+        self.max_quote_age = artifact["dataset_metadata"]["maxQuoteAge"]
 
         self.model_version = Path(artifact_path).stem
         self.model_status = artifact["status"]
@@ -51,7 +52,7 @@ class MarketPredictor:
             raise ValueError("Duplicate prediction rows in this batch")
 
         if "featuresReady" in rows.columns:
-            readiness = rows["featiresReady"]
+            readiness = rows["featuresReady"]
 
             if not pd.api.types.is_bool_dtype(readiness.dtype):
                 raise ValueError("featuresReady must be Boolean")
