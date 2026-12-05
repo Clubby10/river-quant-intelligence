@@ -6,12 +6,13 @@ from importlib.metadata import version
 import os
 from pathlib import Path
 import platform
+import re
 from tempfile import TemporaryDirectory
 
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.pipeline import Pipeline
+from sklearn.base import BaseEstimator
 
 from .dataset import FEATURE_COLUMNS, PROJECT_ROOT
 
@@ -58,7 +59,19 @@ def load_artifact(path: str | Path) -> dict:
 
     return artifact
 
-def save_artifact(model: Pipeline, dataset_path: str | Path, dataset_metadata: dict, validation_metrics: dict, X_check: pd.DataFrame) -> Path:
+def save_artifact(
+    model: BaseEstimator,
+    dataset_path: str | Path,
+    dataset_metadata: dict,
+    validation_metrics: dict,
+    X_check: pd.DataFrame,
+    *,
+    model_name: str = "logistic_regression",
+) -> Path:
+    """Save a fitted probability classifier under its own versioned name."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", model_name):
+        raise ValueError("Use a model name containing letters, digits, underscores or hyphens, starting with a letter or digit")
+
     source = Path(dataset_path).expanduser()
 
     if not source.is_absolute():
@@ -72,7 +85,7 @@ def save_artifact(model: Pipeline, dataset_path: str | Path, dataset_metadata: d
     artifact = {
         "format_version": 1,
         "status": "experimental",
-        "model_name": "logistic_regression",
+        "model_name": model_name,
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "model": model,
         "feature_columns": list(FEATURE_COLUMNS),
@@ -99,14 +112,16 @@ def save_artifact(model: Pipeline, dataset_path: str | Path, dataset_metadata: d
         np.testing.assert_allclose(
             model.predict_proba(X_check),
             restored_model.predict_proba(X_check),
-            rtol = 0,
-            atol = 0,
+            # Parallel tree predictions can sum probabilities in a different order.
+            rtol=0,
+            atol=1e-14,
         )
 
         existing_versions = []
 
-        for path in MODEL_DIRECTORY.glob("logistic_regression_v*.joblib"):
-            suffix = path.stem.removeprefix("logistic_regression_v")
+        prefix = f"{model_name}_v"
+        for path in MODEL_DIRECTORY.glob(f"{prefix}*.joblib"):
+            suffix = path.stem.removeprefix(prefix)
 
             if suffix.isdigit():
                 existing_versions.append(int(suffix))
@@ -114,7 +129,7 @@ def save_artifact(model: Pipeline, dataset_path: str | Path, dataset_metadata: d
         next_version = max(existing_versions, default=0) + 1
 
         while True:
-            output = (MODEL_DIRECTORY / f"logistic_regression_v{next_version}.joblib")
+            output = MODEL_DIRECTORY / f"{prefix}{next_version}.joblib"
 
             try:
                 os.link(staged_path, output)
