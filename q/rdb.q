@@ -90,7 +90,7 @@
             '"No matching published rollover exists"];
 
         liveKeys:select sym,tradeId from trades;
-        trades::trades where not liveKeys in .rqi.archivedKeys;
+        trades::update `g#tradeId from (trades where not liveKeys in .rqi.archivedKeys);
 
         :receipt];
 
@@ -111,7 +111,7 @@
     remembered:distinct .rqi.archivedKeys,archivedKeys;
 
     .rqi.archivedKeys:remembered;
-    trades::remaining;
+    trades::update `g#tradeId from remaining;
 
     .rdb.completedReceipts,:enlist receipt;
     .rdb.frozenTrades:0#trades;
@@ -137,7 +137,7 @@
     remembered:distinct .rqi.archivedKeys,archived;
 
     .rqi.archivedKeys:remembered;
-    trades::remaining;
+    trades::update `g#tradeId from remaining;
 
     count rows
     };
@@ -245,7 +245,7 @@
     remembered:distinct .rqi.archivedQuoteKeys,archived;
 
     .rqi.archivedQuoteKeys:remembered;
-    quotes::remaining;
+    quotes::update `g#quoteId from remaining;
 
     count rows
     };

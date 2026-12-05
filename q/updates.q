@@ -1,5 +1,8 @@
 \l q/quote_validation.q
 
+trades:update `g#tradeId from trades;
+quotes:update `g#quoteId from quotes;
+
 / Archive identities retained for duplicate detection in this process
 .rqi.archivedKeys:select sym, tradeId from 0#trades;
 
@@ -7,7 +10,7 @@
 .rqi.insertTrade:{[row]
     if[any ((.rqi.archivedKeys`sym)=row 2)&((.rqi.archivedKeys`tradeId)=row 5); :0j];
     
-    if[any ((trades`sym)=row 2) & ((trades`tradeId)=row 5); :0j];
+    if[count select from trades where tradeId=row 5,sym=row 2; :0j];
 
     `trades insert row;
     1j
@@ -26,7 +29,7 @@
         :0j];
 
     existing:select from quotes
-        where sym=row 2,quoteId=row 7;
+        where quoteId=row 7,sym=row 2;
 
     if[count existing;
         if[not row~first flip value flip existing;
