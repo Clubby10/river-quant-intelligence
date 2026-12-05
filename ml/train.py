@@ -1,4 +1,4 @@
-"""Compare dummy and logisitic regression models on validation data"""
+"""Train, evaluate, and optionally save a market-direction classifier."""
 
 import argparse
 from pathlib import Path
@@ -100,6 +100,14 @@ def train_gradient_boosting(X_train: pd.DataFrame, y_train: pd.Series) -> HistGr
 
     return model
 
+MODEL_TRAINERS = {
+    "dummy": train_dummy,
+    "logistic": train_logistic_regression,
+    "balanced_logistic": train_balanced_logistic_regression,
+    "random_forest": train_random_forest,
+    "gradient_boosting": train_gradient_boosting,
+}
+
 def print_evaluation(name: str, results: dict) -> None:
     print(f"\nModel: {name}")
 
@@ -116,7 +124,16 @@ def print_evaluation(name: str, results: dict) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
-    parser.add_argument("--save-model", action="store_true", help="Save and verify the experimental logistic-regression pipeline",)
+    parser.add_argument(
+        "--model",
+        choices=MODEL_TRAINERS,
+        help="Train the named model from the walk-forward comparison",
+    )
+    parser.add_argument(
+        "--save-model",
+        action="store_true",
+        help="Save the fitted model and verify it reloads",
+    )
     args = parser.parse_args()
 
     metadata, splits = load_dataset(args.dataset)
@@ -125,51 +142,46 @@ def main() -> None:
     X_train, y_train = make_xy(splits["train"])
     X_validation, y_validation = make_xy(splits["validation"])
 
-    models = {
-        "dummy" : train_dummy(X_train, y_train),
-        "logistic_regression": train_logistic_regression(X_train, y_train),
-    }
+    names = [args.model] if args.model else ["dummy", "logistic"]
+    selected_name = args.model or "logistic"
+    models = {}
+    metrics = {}
 
     print(f"Dataset: {args.dataset}")
     print(f"Symbol: {metadata['symbol']}")
     print(f"Training rows: {len(X_train)}")
     print(f"Validation rows: {len(X_validation)}")
 
-    comparison_rows = []
-
-    for name, model in models.items():
-        results = evaluate_classifier(model, X_validation, y_validation,)
-
+    for name in names:
+        model = MODEL_TRAINERS[name](X_train, y_train)
+        results = evaluate_classifier(model, X_validation, y_validation)
         print_evaluation(name, results)
 
-        comparison_rows.append(
-            {
-                "model": name,
-                "accuracy": results["accuracy"],
-                "macro_f1": results["macro_f1"],
-                "log_loss": results["log_loss"],
-            }
-        )
-
-    comparison = pd.DataFrame(comparison_rows).set_index("model")
+        models[name] = model
+        metrics[name] = {
+            "accuracy": float(results["accuracy"]),
+            "macro_f1": float(results["macro_f1"]),
+            "log_loss": float(results["log_loss"]),
+        }
 
     print("\nValidation comparison:")
-    print(comparison.to_string(float_format=lambda value: f"{value:.4f}"))
-
-    scaler = models["logistic_regression"].named_steps["scaler"]
-
-    print(f"\nRows used to fit the scaler: {int(scaler.n_samples_seen_)}")
+    print(pd.DataFrame.from_dict(metrics, orient="index").to_string())
 
     if args.save_model:
+        # Preserve the existing logistic_regression_vN artifact sequence.
+        artifact_name = (
+            "logistic_regression" if selected_name == "logistic"
+            else selected_name
+        )
         output = save_artifact(
-            model=models["logistic_regression"],
+            model=models[selected_name],
+            model_name=artifact_name,
             dataset_path=args.dataset,
             dataset_metadata=metadata,
-            validation_metrics=comparison.to_dict(orient="index"),
+            validation_metrics=metrics,
             X_check=X_validation,
         )
-        print("\nReload verification passed.")
-        print(f"Saved experimental model: {output}")
+        print(f"\nSaved and verified: {output}")
 
 if __name__ == "__main__":
     main()

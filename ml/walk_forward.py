@@ -20,7 +20,7 @@ from .dataset import (
 )
 from .evaluate import evaluate_classifier
 from sklearn.pipeline import Pipeline
-from .train import train_dummy, train_logistic_regression, train_balanced_logistic_regression, train_random_forest, train_gradient_boosting
+from .train import MODEL_TRAINERS, train_dummy, train_logistic_regression, train_balanced_logistic_regression, train_random_forest, train_gradient_boosting
 
 
 def sha256_file(path: Path) -> str:
@@ -128,13 +128,6 @@ def evaluate_folds(folds: list) -> tuple[list[dict], dict]:
     return records, settings
 
 def compare_models(folds: list) -> tuple[list[dict], dict]:
-    trainers = {
-        "dummy": train_dummy,
-        "logistic": train_logistic_regression,
-        "balanced_logistic": train_balanced_logistic_regression,
-        "random_forest": train_random_forest,
-        "gradient_boosting": train_gradient_boosting,
-    }
     record = []
     settings = {}
 
@@ -142,7 +135,7 @@ def compare_models(folds: list) -> tuple[list[dict], dict]:
         X_train, y_train = make_xy(train)
         X_validation, y_validation = make_xy(validation)
         
-        for name, trainer in trainers.items():
+        for name, trainer in MODEL_TRAINERS.items():
             model = trainer(X_train, y_train)
 
             if isinstance(model, Pipeline):
