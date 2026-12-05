@@ -1,11 +1,14 @@
+"""Define the FastAPI application and its HTTP routes."""
+
 from typing import Literal
 
 from fastapi import FastAPI
 from pydantic import BaseModel
+import asyncio
+
+from .health import ComponentStatus, check_market_data, check_prediction_engine
 
 app = FastAPI(title="River Quant Intelligence")
-
-ComponentStatus = Literal["healthy", "unhealthy", "unknown"]
 
 class HealthResponse(BaseModel):
     market_feed: ComponentStatus
@@ -14,10 +17,13 @@ class HealthResponse(BaseModel):
     backend_api: ComponentStatus
 
 @app.get("/health", response_model=HealthResponse)
-def get_health() -> HealthResponse:
+async def get_health() -> HealthResponse:
+    database, market_feed = await check_market_data()
+    prediction_engine = await asyncio.to_thread(check_prediction_engine)
+
     return HealthResponse(
-        market_feed="unknown",
-        database="unknown",
-        prediction_engine="unknown",
+        market_feed=market_feed,
+        database=database,
+        prediction_engine=prediction_engine,
         backend_api="healthy",
     )
