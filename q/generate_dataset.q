@@ -2,30 +2,55 @@
 \l q/dataset.q
 
 .generate.run:{[]
+    source:`$getenv `RQI_DATASET_SOURCE;
+
+    if[null source;source:`rdb];
+
+    if[not source in `rdb`hdb;
+        '"Unknown dataset source"];
+
     symbol:`$getenv `RQI_DATASET_SYMBOL;
     maxAge:0D00:00:01*"J"$getenv `RQI_DATASET_MAX_AGE;
     threshold:"F"$getenv `RQI_DATASET_THRESHOLD;
-    connection:hopen hsym `$"localhost:",getenv `RQI_DATASET_PORT;
 
     explicit:getenv `RQI_DATASET_START;
+
+    if[(source=`hdb)&0=count explicit;
+        '"HDB datasets require explicit boundaries"];
+
+    connection:hopen hsym `$"localhost:",getenv `RQI_DATASET_PORT;
+
     bounds:$[count explicit;
-        "P"$getenv each `RQI_DATASET_START`RQI_DATASET_VALIDATION`RQI_DATASET_TEST`RQI_DATASET_END;
+        "P"$getenv each
+            `RQI_DATASET_START`RQI_DATASET_VALIDATION`RQI_DATASET_TEST`RQI_DATASET_END;
         .generate.autoBounds[connection;symbol;maxAge]];
 
-    -1 "UTC boundaries: start, validation, test, end";
-    show bounds;
-    bundle:.dataset.fromRdb[connection;symbol;bounds;maxAge;threshold];
+    -1 "Source: ",string source;
+    show `start`validation`test`end!bounds;
+
+    builder:$[source=`hdb;
+        .dataset.fromHdb;
+        .dataset.fromRdb];
+
+    bundle:builder[connection;symbol;bounds;maxAge;threshold];
+
     hclose connection;
 
     -1 "Rows retained after coverage and label-boundary checks:";
     show count each bundle`splits;
+
     -1 "Training label counts:";
     show select rows:count i by label from (bundle`splits)`train;
+
     -1 "Small datasets verify the pipeline; they do not establish predictive performance.";
 
     path:hsym `$getenv `RQI_DATASET_OUTPUT;
+
     path set bundle;
-    if[not bundle~get path;'"Dataset readback mismatch"];
+
+    if[not bundle~get path;
+        '"Dataset readback mismatch"];
+
     ::
     };
 
