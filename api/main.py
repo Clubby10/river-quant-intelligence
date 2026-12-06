@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, WebSocket
 from pydantic import BaseModel
 from contextlib import asynccontextmanager
 import asyncio
@@ -11,6 +11,7 @@ import pykx as kx
 from .health import ComponentStatus, check_market_data, check_prediction_engine
 from .prediction import PredictionResponse, get_current_prediction
 from .market import MarketPriceResponse, MarketStatsResponse, MarketHistoryResponse, get_market_price, get_market_stats, get_market_history
+from .streaming import stream_market_data
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -55,3 +56,7 @@ async def get_history(symbol: Literal["BTC/USD"] = "BTC/USD", seconds: int = Que
                                                                                    le=3600,
                                                                                    description="Number of completed seconds of market history")) -> MarketHistoryResponse:
     return await get_market_history(symbol, seconds)
+
+@app.websocket("/ws/market")
+async def market_stream(websocket: WebSocket, symbol: Literal["BTC/USD"] = "BTC/USD",) -> None:
+    await stream_market_data(websocket, symbol)
