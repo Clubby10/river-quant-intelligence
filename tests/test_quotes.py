@@ -188,6 +188,7 @@ def test_combined_taskgroup_stops_quote_and_trade_collection(tmp_path, monkeypat
     monkeypatch.setattr(combined, 'collect_trades', trades)
     monkeypatch.setattr(combined, 'report_health', reporter)
     monkeypatch.setattr(combined, 'run_writer', writer)
+    monkeypatch.setattr(combined, 'run_quote_writer', writer)
     async def check():
         observed['saved'] = asyncio.Event()
         task = asyncio.create_task(combined.main())

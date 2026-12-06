@@ -9,7 +9,7 @@ import pykx as kx
 
 from .backlog_writer import POLL_INTERVAL, run_writer
 from .health import IngestionHealth
-from .log_rotation import follow_log_lines
+from .replay_cursor import pending_lines
 from .q_writer import check_acknowledgement
 from .quote_types import to_q_quote_row
 from .quote_validation import validate_quote
@@ -23,7 +23,7 @@ ACCEPT_QUOTE = ".tp.acceptQuote"
 def follow_quotes(connection: kx.SyncQConnection, path: Path, stop: threading.Event, health: IngestionHealth,) -> None:
     rejections = RejectionLog(REJECTION_PATH, validator=validate_quote,)
 
-    for source_path, position, stream_offset, line in follow_log_lines(path, stop, POLL_INTERVAL,):
+    for source_path, position, stream_offset, line in pending_lines(connection, path, stop, POLL_INTERVAL, health):
         if stop.is_set():
             break
 

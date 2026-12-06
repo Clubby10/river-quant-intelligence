@@ -2,6 +2,7 @@
 \l q/updates.q
 \l q/archive.q
 \l q/quote_archive.q
+\l q/recovery.q
 
 .rdb.tp:0Ni;
 
@@ -126,6 +127,7 @@
     if[not `idle=.rdb.boundary`state;
         '"Finish the active rollover before late cleanup"];
 
+    if[name in .recovery.knownLate; :0j];
     if[not name in .late.files[];
         '"Late batch has not been published"];
 
@@ -151,7 +153,10 @@
     days:dates where not null dates;
 
     archived:select sym, tradeId from 0#trades;
-    receipts:();
+    receipts:.rdb.completedReceipts;
+    fresh:where not days in .recovery.knownTrades;
+    published:published fresh;
+    days:days fresh;
 
     i:0;
     do[count published;
@@ -177,7 +182,12 @@
 
         i+:1];
 
-    archived:archived,.late.keys[];
+    batches:.late.files[] except .recovery.knownLate;
+    i:0;
+    do[count batches;
+        archived:archived,select sym,tradeId from .late.read[batches i];
+        i+:1];
+    archived:archived,.rqi.archivedKeys;
     / Index IDs once so replay does not scan the archive for every event.
     .rqi.archivedKeys:update `g#tradeId from (distinct archived);
     .rdb.completedReceipts:receipts;
@@ -216,11 +226,7 @@
         limit:(plan`logCount)i;
         path:(plan`logPath)i;
 
-        actual:-11!(limit;path);
-
-        if[actual<>limit;
-            '"Incomplete journal replay"];
-
+        actual:.recovery.replay[path;limit;i<(count plan)-1];
         replayed+:actual;
         i+:1];
 
@@ -228,7 +234,8 @@
     };
 
 .rdb.restoreQuoteArchives:{[]
-    .rqi.archivedQuoteKeys:update `g#quoteId from .quoteArchive.keys[];
+    rows:.quoteArchive.newKeys[.recovery.knownQuotes;.recovery.knownLateQuotes];
+    .rqi.archivedQuoteKeys:update `g#quoteId from rows;
     count .rqi.archivedQuoteKeys
     };
 
@@ -252,11 +259,13 @@
     };
 
 .rdb.completeQuoteDay:{[day]
+    if[day in .recovery.knownQuotes; :0j];
     rows:.quoteArchive.readDay[day];
     .rdb.releaseQuotes[rows]
     };
 
 .rdb.completeLateQuotes:{[name]
+    if[name in .recovery.knownLateQuotes; :0j];
     if[not name in .quoteArchive.lateFiles[];
         '"Late quote batch has not been published"];
 
@@ -266,8 +275,7 @@
 
 / Subscribe, replay the captured journal prefix, then accept live updates
 .rdb.start:{[]
-    .rdb.restoreArchives[];
-    .rdb.restoreQuoteArchives[];
+    .recovery.start[];
 
     .rdb.tp:hopen `:localhost:5010;
     .rdb.recovery:.rdb.tp ".tp.subscribe[]";
