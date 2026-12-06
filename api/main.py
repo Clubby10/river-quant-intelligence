@@ -4,13 +4,20 @@ from typing import Literal
 
 from fastapi import FastAPI
 from pydantic import BaseModel
+from contextlib import asynccontextmanager
 import asyncio
+import pykx as kx
 
 from .health import ComponentStatus, check_market_data, check_prediction_engine
 from .prediction import PredictionResponse, get_current_prediction
-from .market import MarketPriceResponse, get_market_price
+from .market import MarketPriceResponse, MarketStatsResponse, get_market_price, get_market_stats
 
-app = FastAPI(title="River Quant Intelligence")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    kx.q(r"\l q/features.q")
+    yield
+
+app = FastAPI(title="River Quant Intelligence", lifespan=lifespan)
 
 class HealthResponse(BaseModel):
     market_feed: ComponentStatus
@@ -37,3 +44,7 @@ def get_prediction() -> PredictionResponse:
 @app.get("/market/price", response_model=MarketPriceResponse)
 async def get_price(symbol: Literal["BTC/USD"] = "BTC/USD",) -> MarketPriceResponse:
     return await get_market_price(symbol)
+
+@app.get("/market/stats", response_model=MarketStatsResponse)
+async def get_stats(symbol: Literal["BTC/USD"] = "BTC/USD",) -> MarketStatsResponse:
+    return await get_market_stats(symbol)
