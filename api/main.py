@@ -3,12 +3,10 @@
 from typing import Literal
 
 from fastapi import FastAPI, Query, WebSocket
-from pydantic import BaseModel
 from contextlib import asynccontextmanager
-import asyncio
 import pykx as kx
 
-from .health import ComponentStatus, check_market_data, check_prediction_engine
+from .health import HealthResponse, get_system_health
 from .prediction import PredictionResponse, get_current_prediction
 from .market import MarketPriceResponse, MarketStatsResponse, MarketHistoryResponse, get_market_price, get_market_stats, get_market_history
 from .streaming import stream_market_data
@@ -20,23 +18,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="River Quant Intelligence", lifespan=lifespan)
 
-class HealthResponse(BaseModel):
-    market_feed: ComponentStatus
-    database: ComponentStatus
-    prediction_engine: ComponentStatus
-    backend_api: ComponentStatus
-
 @app.get("/health", response_model=HealthResponse)
 async def get_health() -> HealthResponse:
-    database, market_feed = await check_market_data()
-    prediction_engine = await asyncio.to_thread(check_prediction_engine)
-
-    return HealthResponse(
-        market_feed=market_feed,
-        database=database,
-        prediction_engine=prediction_engine,
-        backend_api="healthy",
-    )
+    return await get_system_health()
 
 @app.get("/prediction", response_model=PredictionResponse)
 def get_prediction() -> PredictionResponse:

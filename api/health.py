@@ -2,14 +2,23 @@
 
 import logging
 import sqlite3
+import asyncio
+
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
+from pydantic import BaseModel
 
 import pykx as kx
 
 ComponentStatus = Literal["healthy", "unhealthy", "unknown"]
+
+class HealthResponse(BaseModel):
+    market_feed: ComponentStatus
+    database: ComponentStatus
+    prediction_engine: ComponentStatus
+    backend_api: ComponentStatus
 
 logger = logging.getLogger(__name__)
 
@@ -73,3 +82,10 @@ def check_prediction_engine() -> ComponentStatus:
         return "unknown"
 
     return "healthy" if timedelta(0) <= age <= PREDICTION_MAX_AGE else "unhealthy"
+
+async def get_system_health() -> HealthResponse:
+    database, market_feed = await check_market_data()
+    prediction_engine = await asyncio.to_thread(check_prediction_engine)
+
+    return HealthResponse(market_feed=market_feed, database=database,
+                          prediction_engine=prediction_engine, backend_api="healthy",)
