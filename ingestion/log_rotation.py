@@ -93,7 +93,7 @@ class RotatingJsonlWriter:
         self._new_file = False
         self._size += len(payload)
 
-def follow_log_lines(base_path: Path, stop: threading.Event, poll_interval: float = 0.25,) -> Iterator[tuple[Path, int, int, bytes]]:
+def follow_log_lines(base_path: Path, stop: threading.Event, poll_interval: float = 0.25, *, start_offset: int = 0,) -> Iterator[tuple[Path, int, int, bytes]]:
     if poll_interval <= 0:
         raise ValueError("Polling interval must be positive.")
     
@@ -109,9 +109,19 @@ def follow_log_lines(base_path: Path, stop: threading.Event, poll_interval: floa
         return
     
     completed_bytes = 0
+    for current_path in paths:
+        size = current_path.stat().st_size
+        if completed_bytes + size >= start_offset:
+            break
+        completed_bytes += size
+    else:
+        raise RuntimeError("Raw stream was truncated during resume")
 
     while not stop.is_set():
         with current_path.open("rb") as source:
+            if start_offset:
+                source.seek(start_offset - completed_bytes)
+                start_offset = 0
             while not stop.is_set():
                 position = source.tell()
                 line = source.readline()

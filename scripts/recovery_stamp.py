@@ -1,0 +1,28 @@
+"""Fingerprint immutable local files without loading historical rows into q."""
+
+import hashlib
+from pathlib import Path
+
+
+def stamp(path: Path) -> str:
+    info = path.stat()
+    identity = (str(path), info.st_dev, info.st_ino, info.st_size,
+                info.st_mtime_ns, info.st_ctime_ns)
+    return hashlib.sha256(repr(identity).encode()).hexdigest()
+
+
+def files(root: Path):
+    for path in sorted(root.iterdir()):
+        if path.is_dir():
+            yield from files(path)
+        else:
+            yield path
+
+
+if __name__ == "__main__":
+    indexes = "".join(stamp(path) for path in files(Path("data/recovery/ids")))
+    print(hashlib.sha256(indexes.encode()).hexdigest())
+    for root in ("hdb", "late", "quote_hdb", "quote_late"):
+        for path in files(Path("data") / root):
+            print(stamp(path))
+    print("end")

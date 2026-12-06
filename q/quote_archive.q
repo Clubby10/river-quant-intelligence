@@ -262,9 +262,12 @@
     `eventTime`quoteId xasc rows
     };
 
-.quoteArchive.keys:{[]
+.quoteArchive.keys:{.quoteArchive.newKeys[`date$();`symbol$()]};
+
+.quoteArchive.newKeys:{[knownDays;knownLate]
     identities:select sym,quoteId from .quoteArchive.empty;
-    days:.quoteArchive.days[];
+    published:.quoteArchive.days[];
+    days:published except knownDays;
     i:0;
 
     do[count days;
@@ -272,14 +275,14 @@
         identities:identities,select sym,quoteId from rows;
         i+:1];
 
-    names:.quoteArchive.lateFiles[];
+    names:.quoteArchive.lateFiles[] except knownLate;
     i:0;
 
     do[count names;
         rows:.quoteArchive.readLate[names i];
         day:first `date$rows`eventTime;
 
-        if[not day in days;
+        if[not day in published;
             '"Late quotes have no published base partition"];
 
         identities:identities,select sym,quoteId from rows;

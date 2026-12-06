@@ -8,7 +8,7 @@ import pykx as kx
 from pykx.exceptions import QError
 
 from .health import IngestionHealth
-from .log_rotation import follow_log_lines
+from .replay_cursor import pending_lines
 from .q_writer import (
     ACCEPT_TRADE,
     Q_HOST,
@@ -41,7 +41,7 @@ def is_connection_failure(error: Exception) -> bool:
 def follow_file(connection: kx.SyncQConnection, path: Path, stop: threading.Event, health: IngestionHealth,) -> None:
     rejections = RejectionLog()
 
-    for source_path, position, stream_offset, line in follow_log_lines(path, stop, POLL_INTERVAL):
+    for source_path, position, stream_offset, line in pending_lines(connection, path, stop, POLL_INTERVAL, health):
 
         if stop.is_set():
             break
@@ -71,7 +71,7 @@ def _run_writer(input_path: Path, stop: threading.Event, health: IngestionHealth
             with kx.SyncQConnection(host=Q_HOST, port=Q_PORT, timeout=QUERY_TIMEOUT, connection_timeout=2.0, reconnection_attempts=-1,) as connection:
                 journal_count = connection(".tp.logCount").py()
                 health.set_connection_state("database", "connected")
-                print(f"\nWriter connected to tickerplant. Active journal entries: {journal_count:,}. Replaying the log.", flush=True)
+                print(f"\nWriter connected to tickerplant. Active journal entries: {journal_count:,}. Checking saved replay position.", flush=True)
 
                 follower = follow_file if follow is None else follow
                 follower(connection, input_path, stop, health)

@@ -268,6 +268,9 @@ def qtp(qdb):
         def __init__(self):
             self.journal = []
         def __call__(self, query, *args):
+            from ingestion.replay_cursor import JOURNAL
+            if query == JOURNAL:
+                return kx.toq([kx.SymbolAtom("trades.log"), len(self.journal), 123])
             if query == ".tp.logCount":
                 return kx.LongAtom(len(self.journal))
             if query == ".tp.acceptTrade":
@@ -282,6 +285,8 @@ def qtp(qdb):
 def block_network(monkeypatch, tmp_path):
     import socket
     import ingestion.collect_quotes as quotes
+    import ingestion.collect_trades as combined
+    monkeypatch.setattr(combined, "run_quote_writer", lambda path, stop, health: stop.wait())
     monkeypatch.setattr(quotes, "OUTPUT_PATH", tmp_path / "quotes.jsonl")
     monkeypatch.setattr(quotes, "REJECTION_PATH", tmp_path / "quote_rejections.jsonl")
     monkeypatch.setattr(quotes, "GAP_PATH", tmp_path / "quote_gaps.jsonl")

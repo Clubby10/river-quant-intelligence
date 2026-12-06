@@ -59,9 +59,7 @@
 
     if[`.rqi.insertQuote~first message;
         row:.rqi.validateQuote[message 1];
-        identity:`sym`quoteId!row 2 7;
-
-        if[not identity in .retention.quoteCoverage;
+        if[0=count select from .retention.quoteCoverage where quoteId=row 7,sym=row 2;
             .retention.covered:0b];
 
         : ::];
@@ -74,9 +72,7 @@
     if[not -12 -12 -11 -9 -9 -7h~type each row;
         '"Invalid journal trade types"];
 
-    identity:`sym`tradeId!row 2 5;
-
-    if[not identity in .retention.coverage;
+    if[0=count select from .retention.coverage where tradeId=row 5,sym=row 2;
         .retention.covered:0b];
 
     ::
@@ -111,8 +107,8 @@
 
     if[0=count candidates; : ::];
 
-    .retention.coverage:.retention.archiveKeys[];
-    .retention.quoteCoverage:.quoteArchive.keys[];
+    .retention.coverage:update `g#tradeId from .retention.archiveKeys[];
+    .retention.quoteCoverage:update `g#quoteId from .quoteArchive.keys[];
     i:0;
 
     do[count candidates;

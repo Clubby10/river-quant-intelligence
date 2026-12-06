@@ -111,6 +111,12 @@
     if[any 0<.tp.countJournal each .Q.dd[.tp.logRoot;] each extras;
         '"Unlisted journal contains events; recovery required"];
 
+    / A rebuilt tickerplant must never reuse raw offsets from another journal set.
+    streamFile:.Q.dd[.tp.logRoot;`streamId];
+    if[fresh | not `streamId in entries;
+        streamFile set `long$.z.p];
+    .tp.streamId:get streamFile;
+
     if[fresh;
         .tp.saveJournals[.tp.journals]];
 
