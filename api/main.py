@@ -7,6 +7,7 @@ from pydantic import BaseModel
 import asyncio
 
 from .health import ComponentStatus, check_market_data, check_prediction_engine
+from .prediction import PredictionResponse, get_current_prediction
 
 app = FastAPI(title="River Quant Intelligence")
 
@@ -27,3 +28,7 @@ async def get_health() -> HealthResponse:
         prediction_engine=prediction_engine,
         backend_api="healthy",
     )
+
+@app.get("/prediction", response_model=PredictionResponse)
+def get_prediction() -> PredictionResponse:
+    return get_current_prediction()
