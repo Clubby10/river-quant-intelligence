@@ -36,11 +36,21 @@ class MarketStatsResponse(BaseModel):
     volatility_60s_bps: float | None = Field(ge=0)
     timestamp: AwareDatetime
 
+class MarketHistoryPoint(BaseModel):
+    timestamp: AwareDatetime
+    price: float = Field(gt=0)
+
+class MarketHistoryResponse(BaseModel):
+    symbol: str
+    seconds: int
+    points: list[MarketHistoryPoint]
+
 def calculate_percentage_change(current_price: float, previous_price: float,) -> float:
     if previous_price <= 0:
         raise ValueError("Previous price must be positive")
     return ((current_price - previous_price) / previous_price) * 100
 
+# --- Database queries ---
 LATEST_PRICE_QUERY = """
 {[s]
     rows:select eventTime,price,tradeId
@@ -140,6 +150,67 @@ MARKET_STATS_QUERY = """
         from enriched
 }
 """
+
+RDB_HISTORY_QUERY = """
+{[s;startTime;endTime]
+    select eventTime,price,tradeId
+        from trades
+        where sym=s,
+            eventTime>=startTime,
+            eventTime<endTime
+}
+"""
+
+HDB_HISTORY_QUERY = """
+{[s;startTime;endTime]
+    empty:select eventTime,price,tradeId
+        from .late.empty;
+
+    if[not `sym in key .hdb.root;
+        :empty];
+
+    day:`date$startTime;
+
+    if[not day in .Q.PV;
+        :empty];
+
+    history:.hdb.tradesForDay[day];
+
+    select eventTime,price,tradeId
+        from history
+        where sym=s,
+            eventTime>=startTime,
+            eventTime<endTime
+}
+"""
+
+HISTORY_AGGREGATION_QUERY = """
+{[rows]
+    ordered:`eventTime`tradeId xasc rows;
+
+    history:0!select
+        price:last price
+        by timestamp:0D00:00:01 xbar eventTime
+        from ordered;
+
+    `timestamp xasc history
+}
+"""
+
+async def read_history_trades(host: str, port: int, query: str, symbol: str, start_time: datetime, end_time: datetime,) -> kx.Table:
+    async with kx.AsyncQConnection(
+        host=host,
+        port=port,
+        connection_timeout=1.0,
+        timeout=5.0,
+    ) as connection:
+        return await connection(
+            query,
+            kx.SymbolAtom(symbol),
+            kx.TimestampAtom(start_time.replace(tzinfo=None)),
+            kx.TimestampAtom(end_time.replace(tzinfo=None)),
+        )
+
 
 async def read_refrence_trade(host: str, port: int, query: str, symbol: str, cutoff: datetime) -> tuple[datetime, int, float] | None:
     start_time = cutoff - REFERENCE_MAX_AGE
@@ -252,3 +323,58 @@ async def get_market_stats(symbol: str) -> MarketStatsResponse:
                                momentum_60s_bps=momentum,
                                volatility_60s_bps=volatility,
                                timestamp=target,)
+
+async def get_market_history(symbol: str, seconds: int,) -> MarketHistoryResponse:
+    end_time = datetime.now(timezone.utc).replace(microsecond=0)
+    start_time = end_time - timedelta(seconds=seconds)
+
+    try:
+        trades = await read_history_trades(
+            RDB_HOST,
+            RDB_PORT,
+            RDB_HISTORY_QUERY,
+            symbol,
+            start_time,
+            end_time,
+        )
+
+        if start_time.date() < end_time.date():
+            historical_trades = await read_history_trades(
+                HDB_HOST,
+                HDB_PORT,
+                HDB_HISTORY_QUERY,
+                symbol,
+                start_time,
+                end_time,
+            )
+
+            trades = kx.q(
+                "{[recent;historical] recent,historical}",
+                trades,
+                historical_trades,
+            )
+
+        result = kx.q(HISTORY_AGGREGATION_QUERY, trades,)
+        rows = result.py()
+
+    except (kx.PyKXException, OSError, RuntimeError) as error:
+        logger.exception("Could not retrieve market history")
+        raise HTTPException(status_code=503, detail="Market history is unavailable",) from error
+
+    points = [
+        MarketHistoryPoint(
+            timestamp=timestamp.replace(tzinfo=timezone.utc),
+            price=price,
+        )
+        for timestamp, price in zip(
+            rows["timestamp"],
+            rows["price"],
+            strict=True,
+        )
+    ]
+
+    return MarketHistoryResponse(
+        symbol=symbol,
+        seconds=seconds,
+        points=points,
+    )
