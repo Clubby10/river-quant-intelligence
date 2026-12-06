@@ -8,6 +8,7 @@ import asyncio
 
 from .health import ComponentStatus, check_market_data, check_prediction_engine
 from .prediction import PredictionResponse, get_current_prediction
+from .market import MarketPriceResponse, get_market_price
 
 app = FastAPI(title="River Quant Intelligence")
 
@@ -32,3 +33,7 @@ async def get_health() -> HealthResponse:
 @app.get("/prediction", response_model=PredictionResponse)
 def get_prediction() -> PredictionResponse:
     return get_current_prediction()
+
+@app.get("/market/price", response_model=MarketPriceResponse)
+async def get_price(symbol: Literal["BTC/USD"] = "BTC/USD",) -> MarketPriceResponse:
+    return await get_market_price(symbol)

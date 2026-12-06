@@ -111,8 +111,8 @@
     remaining:trades where not liveKeys in archivedKeys;
     remembered:distinct .rqi.archivedKeys,archivedKeys;
 
-    .rqi.archivedKeys:remembered;
-    trades::remaining;
+    .rqi.archivedKeys:update `g#tradeId from remembered;
+    trades::update `g#tradeId from remaining;
 
     .rdb.completedReceipts,:enlist receipt;
     .rdb.frozenTrades:0#trades;
@@ -138,8 +138,8 @@
     remaining:trades where not live in archived;
     remembered:distinct .rqi.archivedKeys,archived;
 
-    .rqi.archivedKeys:remembered;
-    trades::remaining;
+    .rqi.archivedKeys:update `g#tradeId from remembered;
+    trades::update `g#tradeId from remaining;
 
     count rows
     };
@@ -252,8 +252,8 @@
     remaining:quotes where not live in archived;
     remembered:distinct .rqi.archivedQuoteKeys,archived;
 
-    .rqi.archivedQuoteKeys:remembered;
-    quotes::remaining;
+    .rqi.archivedQuoteKeys:update `g#quoteId from remembered;
+    quotes::update `g#quoteId from remaining;
 
     count rows
     };
