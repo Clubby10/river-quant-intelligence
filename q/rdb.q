@@ -90,7 +90,7 @@
             '"No matching published rollover exists"];
 
         liveKeys:select sym,tradeId from trades;
-        trades::trades where not liveKeys in .rqi.archivedKeys;
+        trades::update `g#tradeId from (trades where not liveKeys in .rqi.archivedKeys);
 
         :receipt];
 
@@ -110,8 +110,8 @@
     remaining:trades where not liveKeys in archivedKeys;
     remembered:distinct .rqi.archivedKeys,archivedKeys;
 
-    .rqi.archivedKeys:remembered;
-    trades::remaining;
+    .rqi.archivedKeys:update `g#tradeId from remembered;
+    trades::update `g#tradeId from remaining;
 
     .rdb.completedReceipts,:enlist receipt;
     .rdb.frozenTrades:0#trades;
@@ -136,8 +136,8 @@
     remaining:trades where not live in archived;
     remembered:distinct .rqi.archivedKeys,archived;
 
-    .rqi.archivedKeys:remembered;
-    trades::remaining;
+    .rqi.archivedKeys:update `g#tradeId from remembered;
+    trades::update `g#tradeId from remaining;
 
     count rows
     };
@@ -178,7 +178,8 @@
         i+:1];
 
     archived:archived,.late.keys[];
-    .rqi.archivedKeys:distinct archived;
+    / Index IDs once so replay does not scan the archive for every event.
+    .rqi.archivedKeys:update `g#tradeId from (distinct archived);
     .rdb.completedReceipts:receipts;
 
     count .rqi.archivedKeys
@@ -227,7 +228,7 @@
     };
 
 .rdb.restoreQuoteArchives:{[]
-    .rqi.archivedQuoteKeys:.quoteArchive.keys[];
+    .rqi.archivedQuoteKeys:update `g#quoteId from .quoteArchive.keys[];
     count .rqi.archivedQuoteKeys
     };
 
@@ -244,8 +245,8 @@
     remaining:quotes where not live in archived;
     remembered:distinct .rqi.archivedQuoteKeys,archived;
 
-    .rqi.archivedQuoteKeys:remembered;
-    quotes::remaining;
+    .rqi.archivedQuoteKeys:update `g#quoteId from remembered;
+    quotes::update `g#quoteId from remaining;
 
     count rows
     };
