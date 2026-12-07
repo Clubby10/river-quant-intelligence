@@ -121,14 +121,14 @@ async def send_market_snapshots(websocket: WebSocket, queue: asyncio.Queue[Marke
 
         if predcition != last_prediction:
             payload = json.loads(predcition)
+            expired = False
             if payload["type"] == "prediction":
                 horizon_end = datetime.fromisoformat(payload["data"]["horizon_end"])
+                expired = datetime.now(timezone.utc) >= horizon_end
 
-                if datetime.now(timezone.utc) >= horizon_end:
-                    continue
-
-            await websocket.send_text(predcition)
-            last_prediction = predcition
+            if not expired:
+                await websocket.send_text(predcition)
+                last_prediction = predcition
 
         if loop.time() >= next_health_send:
             await websocket.send_text(health)
