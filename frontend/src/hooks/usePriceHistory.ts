@@ -74,6 +74,11 @@ export function usePriceHistory(price: MarketPrice | null) {
                 setError(null);
             } catch (error) {
                 if (!controller.signal.aborted) {
+                    console.error("Failed to load market history", error);
+                    setError("Historical prices unavailable");
+                }
+            } finally {
+                if (!controller.signal.aborted) {
                     setLoading(false);
                     refreshID = window.setTimeout(loadHistory, HISTORY_REFRESH_MS);
                 }
