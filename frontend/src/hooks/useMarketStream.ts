@@ -13,8 +13,9 @@ export function useMarketStream() {
 
     useEffect(() => {
         const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const socket = new WebSocket(`${protocol}//${window.location.host}/ws/market`);
-        
+        let socket: WebSocket;
+        let retryTimer: number | undefined;
+        let retryDelay = 1000;
         let active = true;
 
         function clearMarketData() {
@@ -24,16 +25,17 @@ export function useMarketStream() {
             setHealth(null);
         }
 
-        socket.onopen = () => {
+        function handleOpen() {
             if (!active) {
                 return;
             }
 
-            setConnectionStatus("connected")
+            retryDelay = 1000;
+            setConnectionStatus("connected");
             console.log("Market WebSocket connected");
-        };
+        }
 
-        socket.onmessage = (event: MessageEvent<string>) => {
+        function handleMessage(event: MessageEvent<string>) {
             if (!active) {
                 return;
             }
@@ -95,9 +97,9 @@ export function useMarketStream() {
             } catch (error) {
                 console.error("Failed to process market message", error);
             }
-        };
+        }
 
-        socket.onerror = () => {
+        function handleError() {
             if (!active) {
                 return;
             }
@@ -105,20 +107,37 @@ export function useMarketStream() {
             setConnectionStatus("error");
             clearMarketData();
             console.error("Market WebSocket error");
-        };
+        }
 
-        socket.onclose = () => {
-            if(!active) {
+        function handleClose() {
+            if (!active) {
                 return;
             }
 
             setConnectionStatus("disconnected");
             clearMarketData();
-            console.log("Market WebSocket disconnected");
-        };
+            retryTimer = window.setTimeout(connect, retryDelay);
+            retryDelay = Math.min(retryDelay * 2, 30_000);
+        }
+
+        function connect() {
+            if (!active) {
+                return;
+            }
+
+            setConnectionStatus("connecting");
+            socket = new WebSocket(`${protocol}//${window.location.host}/ws/market`);
+            socket.onopen = handleOpen;
+            socket.onmessage = handleMessage;
+            socket.onerror = handleError;
+            socket.onclose = handleClose;
+        }
+
+        connect();
 
         return () => {
             active = false;
+            window.clearTimeout(retryTimer);
             socket.close();
         };
     }, []);
