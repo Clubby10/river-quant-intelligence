@@ -83,6 +83,7 @@ function PriceChart({ price, prediction }: PriceChartProps) {
                                 tickFormatter={value => chartPriceFormatter.format(value)}
                             />
                             <Tooltip
+                                isAnimationActive={false}
                                 labelFormatter={time => chartTimeFormatter.format(Number(time)) + " UTC"}
                                 formatter={value => [chartPriceFormatter.format(Number(value)), "BTC/USD"]}
                                 contentStyle={{
