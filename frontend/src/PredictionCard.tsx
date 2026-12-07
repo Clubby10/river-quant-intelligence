@@ -1,58 +1,54 @@
+import type { Prediction } from "./types/market";
+
 interface PredictionCardProps {
-    up: number;
-    neutral: number;
-    down: number;
+    prediction: Prediction | null;
 }
 
-function PredictionCard({ up, neutral, down }: PredictionCardProps) {
+const categories = [
+    { label: "Up", key: "up" },
+    { label: "Neutral", key: "neutral" },
+    { label: "Down", key: "down" },
+] as const;
+
+function PredictionCard({ prediction }: PredictionCardProps) {
     return (
         <div className="metric-card prediction-card">
             <h2>Prediction</h2>
+
             <span className="prediction-subtitle">
-                Next 10 seconds
+                {prediction
+                    ? `10s forecast · ${prediction.direction}`
+                    : "Awaiting prediction"}
             </span>
 
-            <div className="prediction-row">
-                <div className="prediction-label">
-                    <span>Up</span>
-                    <span>{up}%</span>
-                </div>
+            {categories.map(({ label, key }) => {
+                const percentage = prediction
+                    ? prediction.probabilities[key] * 100
+                    : null;
 
-                <div className="prediction-track">
-                    <div
-                        className="prediction-bar up"
-                        style={{ width: `${up}%` }}
-                    />
-                </div>
-            </div>
+                return (
+                    <div className="prediction-row" key={key}>
+                        <div className="prediction-label">
+                            <span>{label}</span>
 
-            <div className="prediction-row">
-                <div className="prediction-label">
-                    <span>Neutral</span>
-                    <span>{neutral}%</span>
-                </div>
+                            <span>
+                                {percentage === null
+                                    ? "—"
+                                    : `${percentage.toFixed(1)}%`}
+                            </span>
+                        </div>
 
-                <div className="prediction-track">
-                    <div
-                        className="prediction-bar neutral"
-                        style={{ width: `${neutral}%` }}
-                    />
-                </div>
-            </div>
-
-            <div className="prediction-row">
-                <div className="prediction-label">
-                    <span>Down</span>
-                    <span>{down}%</span>
-                </div>
-
-                <div className="prediction-track">
-                    <div
-                        className="prediction-bar down"
-                        style={{ width: `${down}%` }}
-                    />
-                </div>
-            </div>
+                        <div className="prediction-track">
+                            <div
+                                className={`prediction-bar ${key}`}
+                                style={{
+                                    width: `${percentage ?? 0}%`,
+                                }}
+                            />
+                        </div>
+                    </div>
+                );
+            })}
         </div>
     );
 }

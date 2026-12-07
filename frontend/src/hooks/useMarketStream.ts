@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { isMarketStreamMessage } from "../types/market";
-import type { ConnectionStatus, MarketPrice, MarketStats, SystemHealth } from "../types/market";
+import type { ConnectionStatus, MarketPrice, MarketStats, Prediction, SystemHealth } from "../types/market";
 
 export function useMarketStream() {
     const [price, setPrice] = useState<MarketPrice | null>(null);
     const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>("connecting");
     const [stats, setStats] = useState<MarketStats | null>(null);
+    const [prediction, setPrediction] = useState<Prediction | null>(null);
     const [health, setHealth] = useState<SystemHealth | null>(null);
 
     useEffect(() => {
@@ -19,6 +20,7 @@ export function useMarketStream() {
         function clearMarketData() {
             setPrice(null);
             setStats(null);
+            setPrediction(null);
             setHealth(null);
         }
 
@@ -52,6 +54,19 @@ export function useMarketStream() {
                         setStats(message.data);
                         break;
 
+                    case "prediction": {
+                        const now = Date.now()
+                        const start = Date.parse(message.data.prediction_time);
+                        const end = Date.parse(message.data.horizon_end);
+
+                        if (start <= now && now < end) {
+                            setPrediction(message.data);
+                        } else {
+                            setPrediction(null);
+                        }
+                        break;
+                    }
+
                     case "health":
                         setHealth(message.data);
                         break;
@@ -64,6 +79,10 @@ export function useMarketStream() {
 
                             case "market_stats":
                                 setStats(null);
+                                break;
+
+                            case "prediction":
+                                setPrediction(null);
                                 break;
 
                             case "health":
@@ -104,5 +123,21 @@ export function useMarketStream() {
         };
     }, []);
 
-    return { price, stats, health, connectionStatus };
+    useEffect(() => {
+        if (prediction === null) {
+            return;
+        }
+
+        const expiresAt = Date.parse(prediction.horizon_end);
+        const remainingTime = Math.max(0, expiresAt - Date.now());
+        const timeoutID = window.setTimeout(() => {
+            setPrediction(current => current === prediction ? null : current);
+        }, remainingTime);
+
+        return () => {
+            window.clearTimeout(timeoutID);
+        };
+    }, [prediction]);
+
+    return { price, stats, health, prediction, connectionStatus };
 }

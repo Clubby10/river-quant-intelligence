@@ -15,6 +15,25 @@ export interface MarketStats {
     timestamp: string;
 }
 
+export type PredictionDirection = 
+    | "Up"
+    | "Neutral"
+    | "Down";
+
+export interface PredictionProbabilities {
+    up: number;
+    neutral: number;
+    down: number;
+}
+
+export interface Prediction {
+    symbol: string;
+    direction: PredictionDirection;
+    probabilities: PredictionProbabilities;
+    prediction_time: string;
+    horizon_end: string;
+}
+
 export type ConnectionStatus =
     | "connecting"
     | "connected"
@@ -38,6 +57,7 @@ export interface MarketPriceMessage {
     data: MarketPrice
 }
 
+
 export type ComponentStatus = "healthy" | "unhealthy" | "unknown";
 
 export interface SystemHealth {
@@ -57,9 +77,15 @@ export interface HealthMessage {
     data: SystemHealth;
 }
 
+export interface PredictionMessage {
+    type: "prediction";
+    data: Prediction;
+}
+
 export type MarketStreamMessage =
     | MarketPriceMessage
     | MarketStatsMessage
+    | PredictionMessage
     | HealthMessage
     | StreamErrorMessage;
 
@@ -99,6 +125,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return (typeof value === "object" &&
             value !== null &&
             !Array.isArray(value));
+}
+
+function isProbability(value: unknown): value is number {
+    return (isFiniteNumber(value) && value >= 0 && value <= 1);
+}
+
+function isPredictionProbabilities(value: unknown): value is PredictionProbabilities {
+    if (!isRecord(value)) {
+        return false;
+    }
+
+    if(!isProbability(value.up) || !isProbability(value.neutral) || !isProbability(value.down)) {
+        return false;
+    }
+
+    const total = value.up + value.neutral + value.down;
+    return Math.abs(total - 1) < 0.000001;
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -163,10 +206,35 @@ function isStreamErrorMessage(value: unknown): value is StreamErrorMessage {
     );
 }
 
+function isPredictionMessage(value: unknown): value is PredictionMessage {
+    if (!isRecord(value) || value.type !== "prediction" || !isRecord(value.data)) {
+        return false;
+    }
+
+    const data = value.data;
+
+    return (
+        data.symbol === "BTC/USD" &&
+        (
+            data.direction === "Up" ||
+            data.direction === "Neutral" ||
+            data.direction === "Down"
+        ) &&
+        isPredictionProbabilities(data.probabilities) &&
+        typeof data.prediction_time === "string" &&
+        typeof data.horizon_end === "string" &&
+        Number.isFinite(Date.parse(data.prediction_time)) &&
+        Number.isFinite(Date.parse(data.horizon_end)) &&
+        Date.parse(data.horizon_end) >
+            Date.parse(data.prediction_time)
+    );
+}
+
 export function isMarketStreamMessage(value: unknown): value is MarketStreamMessage {
     return (
         isMarketPriceMessage(value) ||
         isMarketStatsMessage(value) ||
+        isPredictionMessage(value) ||
         isHealthMessage(value) ||
         isStreamErrorMessage(value)
     );

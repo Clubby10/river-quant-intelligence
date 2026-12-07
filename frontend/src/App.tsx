@@ -16,7 +16,7 @@ const priceFormatter = new Intl.NumberFormat("en-US", {
 
 function App() {
 
-    const { price, stats, health, connectionStatus } = useMarketStream();
+    const { price, stats, health, prediction, connectionStatus } = useMarketStream();
 
     const formattedPrice = price 
         ? priceFormatter.format(price.price)
@@ -48,7 +48,7 @@ function App() {
             <div className="metrics">
                 <MetricCard title="Bitcoin" value={formattedPrice} change={price?.change_10m_pct ?? null} />
                 <MarketStatsCard stats={stats} />
-                <PredictionCard up={64} neutral={25} down={10}/>
+                <PredictionCard prediction={prediction}/>
             </div>
 
             <PriceChart direction="up" />
