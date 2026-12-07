@@ -6,7 +6,11 @@ Watch BTC/USD move on Kraken and see how a classifier expects the mid-price to c
 
 *The dashboard is running with simulated prices, predictions, and health indicators. The dotted line extends the chart to the end of the forecast window.*
 
-**[▶ Watch the dashboard demo (MP4, 7 MB)](assets/video/river-quant-dashboard-demo.mp4)**
+## Dashboard demo
+
+![River Quant dashboard updating over 57 seconds](assets/video/dashboard.webp)
+
+[Watch with sound and playback controls (MP4, 7 MB)](assets/video/river-quant-dashboard-demo.mp4)
 
 ## Read the forecast
 
