@@ -306,6 +306,11 @@
     box-shadow: 0 0 8px rgba(34, 197, 94, 0.5);
 }
 
+.status-dot.unknown {
+    background-color: #64748b;
+    box-shadow: 0 0 8px rgba(100, 116, 139, 0.35);
+}
+
 .status-dot.offline {
     background-color: #ef4444;
     box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);

@@ -1,32 +1,40 @@
+import type { ComponentStatus, SystemHealth } from "./types/market";
+
 interface SystemStatusProps {
-    marketFeed: boolean;
-    database: boolean;
-    predictionEngine: boolean;
-    backendApi: boolean;
+    health: SystemHealth | null;
 }
 
-function SystemStatus({ marketFeed, database, predictionEngine, backendApi }: SystemStatusProps) {
-    const services = [
-        { name: "Market Feed", online: marketFeed },
-        { name: "Database", online: database },
-        { name: "Prediction Engine", online: predictionEngine },
-        { name: "Backend API", online: backendApi }
-    ];
+const statusClasses: Record<ComponentStatus, string> = {
+    healthy: "online",
+    unhealthy: "offline",
+    unknown: "unknown",
+};
 
+const services = [
+    { name: "Market Feed", key: "market_feed" },
+    { name: "Database", key: "database" },
+    { name: "Prediction Engine", key: "prediction_engine" },
+    { name: "Backend API", key: "backend_api" },
+] as const;
+
+function SystemStatus({ health }: SystemStatusProps) {
     return (
         <div className="system-status">
-            {services.map(service => (
-                <div className="status-row" key={service.name}>
-                    <span
-                        className={`status-dot ${
-                            service.online ? "online" : "offline"
-                        }`}
-                        title={service.online ? "Online" : "Offline"}
-                    />
+            {services.map(({ name, key }) => {
+                const status = health?.[key] ?? "unknown";
 
-                    <span>{service.name}</span>
-                </div>
-            ))}
+                return (
+                    <div className="status-row" key={key}>
+                        <span
+                            className={`status-dot ${statusClasses[status]}`}
+                            title={status}
+                            role="img"
+                            aria-label={`${name}: ${status}`}
+                        />
+                        <span>{name}</span>
+                    </div>
+                );
+            })}
         </div>
     );
 }

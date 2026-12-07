@@ -1,19 +1,26 @@
 /** Manage the dashboard WebSocket connection and live market state. */
 
 import { useEffect, useState } from "react";
-import { isMarketPriceMessage } from "../types/market";
-import type { ConnectionStatus, MarketPrice } from "../types/market";
+import { isMarketStreamMessage } from "../types/market";
+import type { ConnectionStatus, MarketPrice, MarketStats, SystemHealth } from "../types/market";
 
 export function useMarketStream() {
     const [price, setPrice] = useState<MarketPrice | null>(null);
-
     const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>("connecting");
+    const [stats, setStats] = useState<MarketStats | null>(null);
+    const [health, setHealth] = useState<SystemHealth | null>(null);
 
     useEffect(() => {
         const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
         const socket = new WebSocket(`${protocol}//${window.location.host}/ws/market`);
         
         let active = true;
+
+        function clearMarketData() {
+            setPrice(null);
+            setStats(null);
+            setHealth(null);
+        }
 
         socket.onopen = () => {
             if (!active) {
@@ -31,13 +38,40 @@ export function useMarketStream() {
 
             try {
                 const message: unknown = JSON.parse(event.data);
-                if (isMarketPriceMessage(message)) {
-                    setPrice(message.data);
+
+                if (!isMarketStreamMessage(message)) {
                     return;
                 }
 
-                if (typeof message === "object" && message !== null && "type" in message && message.type === "error" && "source" in message && message.source === "market_price") {
-                    setPrice(null);
+                switch (message.type) {
+                    case "market_price":
+                        setPrice(message.data);
+                        break;
+
+                    case "market_stats":
+                        setStats(message.data);
+                        break;
+
+                    case "health":
+                        setHealth(message.data);
+                        break;
+
+                    case "error":
+                        switch (message.source) {
+                            case "market_price":
+                                setPrice(null);
+                                break;
+
+                            case "market_stats":
+                                setStats(null);
+                                break;
+
+                            case "health":
+                                setHealth(null);
+                                break;
+                        }
+
+                        break;
                 }
             } catch (error) {
                 console.error("Failed to process market message", error);
@@ -50,7 +84,7 @@ export function useMarketStream() {
             }
 
             setConnectionStatus("error");
-            setPrice(null);
+            clearMarketData();
             console.error("Market WebSocket error");
         };
 
@@ -60,7 +94,7 @@ export function useMarketStream() {
             }
 
             setConnectionStatus("disconnected");
-            setPrice(null);
+            clearMarketData();
             console.log("Market WebSocket disconnected");
         };
 
@@ -70,5 +104,5 @@ export function useMarketStream() {
         };
     }, []);
 
-    return { price, connectionStatus };
+    return { price, stats, health, connectionStatus };
 }
