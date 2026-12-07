@@ -1,10 +1,11 @@
 .dashboard {
-    min-height: 100vh;
-    padding: clamp(24px, 3vw, 60px);
+    height: 100vh;
+    height: 100dvh;
+    padding: clamp(12px, 3dvh, 40px) clamp(16px, 3vw, 60px);
 
     display: flex;
     flex-direction: column;
-    gap: clamp(16px, 1.5vw, 28px);
+    gap: clamp(10px, 2dvh, 24px);
 
     background: radial-gradient(
         circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
@@ -38,10 +39,10 @@
 }
 
 .dashboard-header h1 {
-    font-size: clamp(28px, 3vw, 48px);
+    font-size: clamp(24px, min(3vw, 5dvh), 48px);
     font-weight: 700;
     color: #e2e8f0;
-    margin: 0 0 14px;
+    margin: 0 0 0.8dvh;
 }
 
 .dashboard-header p {
@@ -63,15 +64,11 @@
 .metric-card {
     flex: 1;
     min-width: 0;
-    padding: clamp(18px, 2.5vw, 40px);
+    padding: clamp(12px, 2.4dvh, 32px) clamp(14px, 2vw, 36px);
     background-color: rgba(20, 39, 70, 0.75);
     border: 1px solid #244570;
     border-radius: 12px;
     transition: 0.2s;
-}
-
-.metric-card p {
-    margin-top: clamp(22px, 2vw,);
 }
 
 .metric-card h2 {
@@ -98,14 +95,6 @@
     color: #60a5fa;
 }
 
-/* Small screens */
-
-@media (max-width: 600px) {
-    .metrics {
-        flex-direction: column;
-    }
-}
-
 /* Prediction card */
 
 .prediction-card h2 {
@@ -116,11 +105,11 @@
     display: block;
     font-size: clamp(11px, 1vw, 16px);
     color: #94a3b8;
-    margin-bottom: 20px;
+    margin-bottom: clamp(6px, 1.5dvh, 18px);
 }
 
 .prediction-row {
-    margin-bottom: 12px;
+    margin-bottom: clamp(4px, 1dvh, 12px);
 }
 
 .prediction-row:last-child {
@@ -166,10 +155,9 @@
 .chart-card {
     flex: 1;
     min-height: 0;
-    margin-top: 0;
-
-    margin-top: clamp(20px, 2vw, 40px);
-    padding: clamp(18px, 2.5vw, 40px);
+    display: flex;
+    flex-direction: column;
+    padding: clamp(12px, 2.4dvh, 32px) clamp(14px, 2vw, 36px);
     background-color: rgba(20, 39, 70, 0.75);
     border: 1px solid #244570;
     border-radius: 12px;
@@ -179,7 +167,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 24px;
+    margin-bottom: clamp(8px, 1.6dvh, 20px);
 }
 
 .chart-header h2 {
@@ -195,7 +183,8 @@
 
 .chart-container {
     width: 100%;
-    height: clamp(280px, 50vh, 650px);
+    flex: 1;
+    min-height: 0;
 }
 
 /* Market statistics card */
@@ -215,7 +204,7 @@
     justify-content: space-between;
     align-items: center;
 
-    padding: 10px 0;
+    padding: clamp(4px, 1dvh, 10px) 0;
     font-size: clamp(13px, 1.2vw, 20px);
     border-bottom: 1px solid #244570;
 }
@@ -316,8 +305,31 @@
     box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
 }
 
-@media (max-width: 600px) {
-    .dashboard-header {
-        flex-direction: column;
-    }
+@media (max-height: 660px), (max-width: 720px) {
+    .dashboard { padding: 10px 14px; gap: 10px; }
+    .dashboard-header p, .brand { display: none; }
+    .dashboard-header h1 { margin: 0; font-size: 22px; }
+    .dashboard-header { align-items: center; }
+    .system-status { display: grid; grid-template-columns: repeat(2, auto); gap: 6px 12px; }
+    .status-row { gap: 6px; font-size: 11px; }
+    .metric-card, .chart-card { padding: 10px 12px; }
+    .metric-card p { font-size: clamp(20px, 3vw, 32px); }
+    .prediction-label, .prediction-card h2 { margin-bottom: 3px; }
+    .prediction-track { height: 5px; }
+    .prediction-row, .prediction-subtitle { margin-bottom: 5px; }
+    .stat-row { padding: 4px 0; font-size: 12px; }
+}
+
+@media (max-width: 620px) {
+    .dashboard { padding: 10px; }
+    .dashboard-header { flex-direction: column; gap: 8px; }
+    .system-status { width: 100%; grid-template-columns: 1fr 1fr; }
+    .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .price-card { grid-column: 1 / -1; }
+    .price-content { flex-direction: row; justify-content: space-between; align-items: center; }
+    .price-change { margin-top: 0; gap: 5px; }
+    .metric-card, .chart-card { padding: 8px; }
+    .stat-row { flex-wrap: wrap; }
+    .chart-header h2 { font-size: 15px; }
+    .chart-container { font-size: 11px; }
 }
