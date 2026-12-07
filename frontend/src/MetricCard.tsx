@@ -1,7 +1,7 @@
 interface MetricCardProps {
     title: string;
     value: string;
-    change: number;
+    change: number | null;
 }
 
 function MetricCard({ title, value, change }: MetricCardProps) {
@@ -13,13 +13,15 @@ function MetricCard({ title, value, change }: MetricCardProps) {
                 <p>{value}</p>
 
                 <div className="price-change">
-                    <span className={change > 0 ? "positive" : change < 0 ? "negative" : "unchnaged"}>
-                        {change > 0 ? "+" : ""}
-                        {change.toFixed(2)}%
-                    </span>
+                    {change === null ? (<span>-</span>) : ( 
+                        <span className={change > 0 ? "positive" : change < 0 ? "negative" : "unchnaged"}>
+                            {change > 0 ? "+" : ""}
+                            {change.toFixed(2)}%
+                        </span>
+                    )}
 
                     <span className="change-period">
-                        Past 24h
+                        Past10m
                     </span>
                 </div>
             </div>
