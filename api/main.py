@@ -1,20 +1,32 @@
 """Define the FastAPI application and its HTTP routes."""
 
+import asyncio
 from typing import Literal
 
 from fastapi import FastAPI, Query, WebSocket
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 import pykx as kx
 
-from .health import HealthResponse, get_system_health
+from .connections import ConnectionManager
+from .health import HealthResponse, SYMBOL, get_system_health
 from .prediction import PredictionResponse, get_current_prediction
 from .market import MarketPriceResponse, MarketStatsResponse, MarketHistoryResponse, get_market_price, get_market_stats, get_market_history
-from .streaming import stream_market_data
+from .streaming import market_data_producer, stream_market_data
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     kx.q(r"\l q/features.q")
-    yield
+    manager = ConnectionManager()
+    app.state.connection_manager = manager
+
+    producer = asyncio.create_task(market_data_producer(manager, SYMBOL), name="market-data-producer",)
+
+    try:
+        yield
+    finally:
+        producer.cancel()
+        with suppress(asyncio.CancelledError):
+            await producer
 
 app = FastAPI(title="River Quant Intelligence", lifespan=lifespan)
 
@@ -43,4 +55,5 @@ async def get_history(symbol: Literal["BTC/USD"] = "BTC/USD", seconds: int = Que
 
 @app.websocket("/ws/market")
 async def market_stream(websocket: WebSocket, symbol: Literal["BTC/USD"] = "BTC/USD",) -> None:
-    await stream_market_data(websocket, symbol)
+    manager = websocket.app.state.connection_manager
+    await stream_market_data(websocket, manager)
