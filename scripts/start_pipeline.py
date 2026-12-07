@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import time
+from urllib.request import urlopen
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -169,6 +170,31 @@ class Pipeline:
             f"Check {LOG_DIR / f'{service.name}.log'}"
         )
         
+    def wait_http(self, url: str) -> None:
+        deadline = time.monotonic() + self.startup_timeout
+        while time.monotonic() < deadline:
+            self.check_children()
+            try:
+                with urlopen(url, timeout=1) as response:
+                    if response.status == 200:
+                        self.check_children()
+                        return
+            except OSError:
+                pass
+            time.sleep(0.25)
+        raise RuntimeError(f"Timed out waiting for {url}. Check {LOG_DIR}")
+
+    def start_dashboard(self) -> None:
+        self.start_process("inference", ["bash", "scripts/start_live.sh"])
+        self.start_process("api", ["bash", "scripts/start_api.sh"])
+        self.wait_http("http://127.0.0.1:8000/openapi.json")
+        self.start_process("frontend", [
+            "node", "frontend/node_modules/vite/bin/vite.js", "frontend",
+            "--host", "127.0.0.1", "--port", "5173", "--strictPort",
+        ])
+        self.wait_http("http://127.0.0.1:5173/")
+        print("Dashboard: http://127.0.0.1:5173/   API: http://127.0.0.1:8000/docs")
+
     def monitor(self) -> None:
         print("Pipeline process started. Press Ctrl+C to stop.")
         print(f"Process output is in {LOG_DIR}")
@@ -213,7 +239,9 @@ class Pipeline:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Start and supervise data collection and storage.")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dashboard", action="store_true", help="Also run inference, FastAPI and Vite.")
+    mode.add_argument(
         "--db-only",
         action="store_true",
         help="Start the four q services without the Kraken collector.",
@@ -246,12 +274,23 @@ def main() -> int:
             
             try:
                 pipeline.preflight()
+                if args.dashboard:
+                    if not shutil.which("node"):
+                        raise RuntimeError("Node.js is missing from PATH.")
+                    if not (PROJECT_ROOT / "frontend/node_modules/vite/bin/vite.js").is_file():
+                        raise RuntimeError("Run npm ci in frontend first.")
+                    for port in (8000, 5173):
+                        with socket.socket() as probe:
+                            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                            probe.bind(("127.0.0.1", port))
 
                 for service in SERVICES:
                     pipeline.start_database(service)
 
                 if not args.db_only:
                     pipeline.start_collector()
+                if args.dashboard:
+                    pipeline.start_dashboard()
 
                 pipeline.monitor()
                 
