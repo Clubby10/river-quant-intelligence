@@ -51,7 +51,7 @@ function App() {
                 <PredictionCard prediction={prediction}/>
             </div>
 
-            <PriceChart direction="up" />
+            <PriceChart price={price} prediction={prediction} />
         </div>
     );
 }

@@ -1,74 +1,120 @@
 import {
-    LineChart,
+    CartesianGrid,
     Line,
+    LineChart,
+    ReferenceLine,
+    ResponsiveContainer,
+    Tooltip,
     XAxis,
     YAxis,
-    CartesianGrid,
-    Tooltip,
-    ResponsiveContainer,
-    ReferenceLine,
-    Legend
 } from "recharts";
 
-interface PricePoint {
-    time: string;
-    price: number | null;
-    prediction: number | null;
-}
+import { usePriceHistory } from "./hooks/usePriceHistory";
+
+import type { MarketPrice, Prediction, PredictionDirection } from "./types/market";
 
 interface PriceChartProps {
-    direction: "up" | "neutral" | "down";
+    price: MarketPrice | null;
+    prediction: Prediction | null;
 }
 
-/* Temp data */
-const data: PricePoint[] = [
-    { time: "12:00:00", price: 92320, prediction: null },
-    { time: "12:00:10", price: 92380, prediction: null },
-    { time: "12:00:20", price: 92360, prediction: null },
-    { time: "12:00:30", price: 92420, prediction: null },
-    { time: "12:00:40", price: 92400, prediction: null },
-    { time: "12:00:50", price: 92480, prediction: null },
-    { time: "12:01:00", price: 92450, prediction: 92450 },
-    { time: "12:01:10", price: null, prediction: 92490 }
-];
+const directionColors: Record<PredictionDirection, string> = {
+    Up: "#22c55e",
+    Neutral: "#94a3b8",
+    Down: "#ef4444",
+};
 
-function PriceChart({ direction }: PriceChartProps) {
-    const colors = {
-        up: "#22c55e",
-        neutral: "94a3b8",
-        down: "ef444"
-    };
+const chartTimeFormatter = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+    timeZone: "UTC",
+});
 
-    const predictionColor = colors[direction];
+const chartPriceFormatter = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+});
+
+function PriceChart({ price, prediction }: PriceChartProps) {
+    const { points, loading, error, windowStart, windowEnd,} = usePriceHistory(price);
+
+    const predictionColor = prediction
+        ? directionColors[prediction.direction]
+        : "#94a3b8";
+
+    const predictionStart = prediction
+        ? Date.parse(prediction.prediction_time)
+        : null;
 
     return (
         <div className="chart-card">
             <div className="chart-header">
                 <h2>BTC / USD</h2>
-                <span>10-second forecast</span>
+                <span style={{ color: predictionColor }}>
+                    {prediction ? `10s forecast · ${prediction.direction}` : "Awaiting forecast"}
+                </span>
             </div>
 
             <div className="chart-container">
-                <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={data}>
-                        <CartesianGrid stroke="#244570" strokeDasharray="3 3" />
-
-                        <XAxis dataKey="time" stroke="#94a3b8" />
-
-                        <YAxis domain={["auto", "auto"]} stroke="#94a3b8" />
-
-                        <Tooltip />
-
-                        <Legend />
-
-                        <ReferenceLine x="12:01:00" stroke="#94a3b8" strokeDasharray="4 4" />
-
-                        <Line type="linear" dataKey="price" name="Actual Price" stroke="#60a5fa" strokeWidth={2} dot={false} />
-
-                        <Line type="linear" dataKey="prediction" name="Predicted Price" stroke={predictionColor} strokeWidth={2} strokeDasharray="6 5" dot={false} />
-                    </LineChart>
-                </ResponsiveContainer>
+                {points.length === 0 ? (
+                    <p>{loading ? "Loading market history..." : error ?? "Waiting for market data..."}</p>
+                ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={points}>
+                            <CartesianGrid stroke="#244570" strokeDasharray="3 3" />
+                            <XAxis
+                                dataKey="timestamp"
+                                type="number"
+                                scale="time"
+                                domain={[windowStart, windowEnd]}
+                                tickFormatter={timestamp => chartTimeFormatter.format(timestamp)}
+                                stroke="#94a3b8"
+                                minTickGap={40}
+                                allowDataOverflow
+                            />
+                            <YAxis
+                                domain={["auto", "auto"]}
+                                stroke="#94a3b8"
+                                width={95}
+                                tickFormatter={value => chartPriceFormatter.format(value)}
+                            />
+                            <Tooltip
+                                labelFormatter={time => chartTimeFormatter.format(Number(time)) + " UTC"}
+                                formatter={value => [chartPriceFormatter.format(Number(value)), "BTC/USD"]}
+                                contentStyle={{
+                                    backgroundColor: "#0f172a",
+                                    border: "1px solid #244570",
+                                    borderRadius: "8px",
+                                }}
+                                labelStyle={{ color: "#94a3b8" }}
+                            />
+                            {predictionStart !== null && predictionStart >= windowStart &&
+                                predictionStart <= windowEnd && (
+                                    <ReferenceLine
+                                        x={predictionStart}
+                                        stroke={predictionColor}
+                                        strokeDasharray="5 5"
+                                        strokeWidth={2}
+                                    />
+                                )}
+                            <Line
+                                type="linear"
+                                dataKey="price"
+                                name="BTC/USD"
+                                stroke="#60a5fa"
+                                strokeWidth={2}
+                                dot={points.length === 1}
+                                isAnimationActive={false}
+                            />
+                        </LineChart>
+                    </ResponsiveContainer>
+                )}
             </div>
+            {error && points.length > 0 && <small>{error}</small>}
         </div>
     );
 }

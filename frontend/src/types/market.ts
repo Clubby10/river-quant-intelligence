@@ -7,6 +7,22 @@ export interface MarketPrice {
     timestamp: string;
 }
 
+export interface MarketHistoryPoint {
+    timestamp: string;
+    price: number;
+}
+
+export interface MarketHistoryResponse {
+    symbol: string;
+    seconds: number;
+    points: MarketHistoryPoint[];
+}
+
+export interface ChartPoint {
+    timestamp: number;
+    price: number;
+}
+
 export interface MarketStats {
     symbol: string;
     spread_bps: number;
@@ -56,7 +72,6 @@ export interface MarketPriceMessage {
     type: "market_price";
     data: MarketPrice
 }
-
 
 export type ComponentStatus = "healthy" | "unhealthy" | "unknown";
 
@@ -227,6 +242,29 @@ function isPredictionMessage(value: unknown): value is PredictionMessage {
         Number.isFinite(Date.parse(data.horizon_end)) &&
         Date.parse(data.horizon_end) >
             Date.parse(data.prediction_time)
+    );
+}
+
+function isMarketHistoryPoint(value: unknown): value is MarketHistoryPoint {
+    return (
+        isRecord(value) &&
+        typeof value.timestamp === "string" &&
+        Number.isFinite(Date.parse(value.timestamp)) &&
+        isFiniteNumber(value.price) &&
+        value.price > 0
+    );
+}
+
+export function isMarketHistoryResponse(value: unknown): value is MarketHistoryResponse {
+    return (
+        isRecord(value) &&
+        value.symbol === "BTC/USD" &&
+        isFiniteNumber(value.seconds) &&
+        Number.isInteger(value.seconds) &&
+        value.seconds >= 1 &&
+        value.seconds <= 3600 &&
+        Array.isArray(value.points) &&
+        value.points.every(isMarketHistoryPoint)
     );
 }
 
