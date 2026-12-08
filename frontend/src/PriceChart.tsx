@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
     CartesianGrid,
     Line,
@@ -47,9 +48,40 @@ function PriceChart({ price, prediction }: PriceChartProps) {
         ? directionColors[prediction.direction]
         : "#94a3b8";
 
-    const predictionStart = prediction
-        ? Date.parse(prediction.prediction_time)
-        : null;
+    const [history, setHistory] = useState(() => new Map<number, PredictionDirection>());
+    const [chartWidth, setChartWidth] = useState(0);
+    const activeTime = prediction ? Date.parse(prediction.prediction_time) : null;
+
+    const hasExpired = [...history.keys()].some(time => time < windowStart);
+    const hasUpdate = prediction && activeTime !== null && activeTime >= windowStart
+        && history.get(activeTime) !== prediction.direction;
+    if (hasExpired || hasUpdate) {
+        const next = new Map([...history].filter(([time]) => time >= windowStart));
+        if (hasUpdate) next.set(activeTime, prediction.direction);
+        setHistory(next);
+    }
+
+    // Reserve room for the price axis and chart margins. Prefer the newest
+    // forecast when adjacent lines would be less than four pixels apart.
+    const plotWidth = Math.max(1, chartWidth - 105);
+    const minGap = 4 * (windowEnd - windowStart) / plotWidth;
+    const markers = [];
+    let newestVisible = Infinity;
+    for (const [time, direction] of [...history].sort(([a], [b]) => b - a)) {
+        if (time < windowStart || time > windowEnd || newestVisible - time < minGap) continue;
+        markers.push(
+            <ReferenceLine
+                key={time}
+                x={time}
+                stroke={directionColors[direction]}
+                strokeDasharray="5 5"
+                strokeWidth={time === activeTime ? 2 : 1}
+                strokeOpacity={time === activeTime ? 1 : 0.45}
+                pointerEvents="none"
+            />,
+        );
+        newestVisible = time;
+    }
 
     return (
         <div className="chart-card">
@@ -64,7 +96,7 @@ function PriceChart({ price, prediction }: PriceChartProps) {
                 {points.length === 0 ? (
                     <p>{loading ? "Loading market history..." : error ?? "Waiting for market data..."}</p>
                 ) : (
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height="100%" onResize={setChartWidth}>
                         <LineChart data={points}>
                             <CartesianGrid stroke="#244570" strokeDasharray="3 3" />
                             <XAxis
@@ -94,15 +126,7 @@ function PriceChart({ price, prediction }: PriceChartProps) {
                                 }}
                                 labelStyle={{ color: "#94a3b8" }}
                             />
-                            {predictionStart !== null && predictionStart >= windowStart &&
-                                predictionStart <= windowEnd && (
-                                    <ReferenceLine
-                                        x={predictionStart}
-                                        stroke={predictionColor}
-                                        strokeDasharray="5 5"
-                                        strokeWidth={2}
-                                    />
-                                )}
+                            {markers}
                             <Line
                                 type="linear"
                                 dataKey="price"
