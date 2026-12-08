@@ -2,7 +2,7 @@
 
 Watch BTC/USD move on Kraken and see how a classifier expects the mid-price to change over the next 10 seconds. River collects trades and quotes, computes market features in kdb+/q, and streams prices, predictions, and service health to a React dashboard through FastAPI.
 
-![River Quant dashboard with a five-minute Bitcoin chart, market statistics, forecast probabilities, and service health](assets/images/dashboard.png)
+![River Quant dashboard with a five-minute Bitcoin chart, market statistics, forecast probabilities, and service health](assets/images/btc-dashboard.png)
 
 *The five-minute BTC/USD chart shows a rebound to $46,830.60. The green dashed line marks the 10-second forecast.*
 
@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/12d20c86-9b2f-4571-85ad-3e1214987ba3
 
 ## Read the forecast
 
-![Bitcoin price and ten-minute change alongside spread, momentum, volatility, and three forecast probabilities](assets/images/metrics.png)
+![Bitcoin price and ten-minute change alongside spread, momentum, volatility, and three forecast probabilities](assets/images/forecast-cards.png)
 
 *Up leads at 38.7%, just ahead of Down at 35.0%. Neutral accounts for the remaining 26.3%. These probabilities describe a single forecast, not historical accuracy.*
 
