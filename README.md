@@ -20,9 +20,9 @@ For the five-second target, two-stage classification reached 54.64%, standard lo
 
 ## Dashboard
 
-![River Quant dashboard with a five-minute Bitcoin chart, market statistics, forecast probabilities, and service health](assets/images/btc-dashboard.png)
+![BTC/USD dashboard with historical forecast markers on the five-minute price chart](assets/images/btc-dashboard.png)
 
-*The screenshots and video show the earlier 10-second dashboard. The current forecast covers five seconds.*
+*Dashed lines mark past five-second forecasts. Green means Up, red means Down, and gray means Neutral. Each line scrolls off the chart after five minutes.*
 
 ## Video
 
