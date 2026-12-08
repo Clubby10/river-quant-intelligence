@@ -277,3 +277,7 @@ export function isMarketStreamMessage(value: unknown): value is MarketStreamMess
         isStreamErrorMessage(value)
     );
 }
+
+export function forecastSeconds(prediction: Prediction): number {
+    return (Date.parse(prediction.horizon_end) - Date.parse(prediction.prediction_time)) / 1000;
+}

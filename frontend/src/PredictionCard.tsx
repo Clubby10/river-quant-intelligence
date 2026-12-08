@@ -1,3 +1,4 @@
+import { forecastSeconds } from "./types/market";
 import type { Prediction } from "./types/market";
 
 interface PredictionCardProps {
@@ -17,7 +18,7 @@ function PredictionCard({ prediction }: PredictionCardProps) {
 
             <span className="prediction-subtitle">
                 {prediction
-                    ? `10s forecast · ${prediction.direction}`
+                    ? `${forecastSeconds(prediction)}s forecast · ${prediction.direction}`
                     : "Awaiting prediction"}
             </span>
 

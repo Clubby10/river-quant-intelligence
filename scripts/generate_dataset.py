@@ -49,7 +49,7 @@ def parse_args(argv=None):
                         help="Maximum recent window in automatic mode (default: 60 minutes)")
     parser.add_argument("--max-quote-age", type=positive_seconds, default=5,
                         help="Maximum quote age in seconds (default: 5)")
-    parser.add_argument("--threshold-bps", type=float, default=1.0)
+    parser.add_argument("--threshold-bps", type=float, default=0.25)
     parser.add_argument("--output", type=Path,
                         help="Optional filename; default: data/datasets/<symbol>_v<next number>")
     

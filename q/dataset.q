@@ -1,7 +1,7 @@
 \l q/historical.q
 
-/ Look ahead 10 seconds
-.dataset.horizon:0D00:00:10;
+/ Look ahead five seconds
+.dataset.horizon:0D00:00:05;
 
 .dataset.featureColumns:
     `spreadBps`bookImbalance`momentum60sBps`volatility60sBps`volume60s`tradeIntensity60s;

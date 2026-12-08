@@ -11,6 +11,7 @@ import {
 
 import { usePriceHistory } from "./hooks/usePriceHistory";
 
+import { forecastSeconds } from "./types/market";
 import type { MarketPrice, Prediction, PredictionDirection } from "./types/market";
 
 interface PriceChartProps {
@@ -55,7 +56,7 @@ function PriceChart({ price, prediction }: PriceChartProps) {
             <div className="chart-header">
                 <h2>BTC / USD</h2>
                 <span style={{ color: predictionColor }}>
-                    {prediction ? `10s forecast · ${prediction.direction}` : "Awaiting forecast"}
+                    {prediction ? `${forecastSeconds(prediction)}s forecast · ${prediction.direction}` : "Awaiting forecast"}
                 </span>
             </div>
 
