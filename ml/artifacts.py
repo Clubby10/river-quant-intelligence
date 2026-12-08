@@ -14,6 +14,8 @@ import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator
 
+from .market_features import EXTENDED_COLUMNS
+from .side_volume import SIDE_COLUMNS
 from .dataset import FEATURE_COLUMNS, PROJECT_ROOT
 
 MODEL_DIRECTORY = PROJECT_ROOT / "data" / "models"
@@ -46,7 +48,7 @@ def load_artifact(path: str | Path) -> dict:
     if artifact["versions"] != runtime_versions():
         raise ValueError("Model env differes from the current env")
 
-    if tuple(artifact["feature_columns"]) != FEATURE_COLUMNS:
+    if tuple(artifact["feature_columns"]) not in (FEATURE_COLUMNS, FEATURE_COLUMNS + SIDE_COLUMNS, FEATURE_COLUMNS + EXTENDED_COLUMNS):
         raise ValueError("Saved features order does not match this application")
 
     model = artifact["model"]
@@ -88,7 +90,7 @@ def save_artifact(
         "model_name": model_name,
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "model": model,
-        "feature_columns": list(FEATURE_COLUMNS),
+        "feature_columns": list(model.feature_names_in_),
         "class_order": list(model.classes_),
         "dataset_path": str(source),
         "dataset_sha256": dataset_hash,

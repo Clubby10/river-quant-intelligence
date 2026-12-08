@@ -24,8 +24,8 @@ rows:([]
 
 labeled:.dataset.label[rows;1f];
 
-assert[all `unchanged=230#labeled`label];
-assert[not any 10#reverse labeled`labelReady];
+assert[all `unchanged=235#labeled`label];
+assert[not any 5#reverse labeled`labelReady];
 
 splits:.dataset.split[
     labeled;
@@ -33,19 +33,19 @@ splits:.dataset.split[
     2026.11.30D12:02:40;
     2026.11.30D12:04:00];
 
-assert[70 70 70~value count each splits];
+assert[75 75 75~value count each splits];
 
 assert[all (splits[`train]`labelEnd)<2026.11.30D12:01:20];
 assert[all (splits[`validation]`labelEnd)<2026.11.30D12:02:40];
 
-changed:update mid:110f from rows where i=10;
-changed:update mid:90f from changed where i=11;
+changed:update mid:110f from rows where i=5;
+changed:update mid:90f from changed where i=6;
 
 labeled:.dataset.label[changed;1f];
 
 assert[`up`down~2#labeled`label];
 
-gapped:update quoteCoverage:0b from rows where i=10;
+gapped:update quoteCoverage:0b from rows where i=5;
 labeled:.dataset.label[gapped;1f];
 
 assert[not first labeled`labelReady];

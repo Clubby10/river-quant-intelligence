@@ -14,6 +14,8 @@ from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassif
 
 from .dataset import LABELS, load_dataset, make_xy, validate_chronology
 from .evaluate import evaluate_classifier
+from .market_features import EXTENDED_COLUMNS, add_market_features
+from .side_volume import SIDE_COLUMNS, add_side_volumes, read_trades
 from .artifacts import save_artifact
 
 def train_dummy(X_train: pd.DataFrame, y_train: pd.Series,) -> DummyClassifier:
@@ -134,13 +136,30 @@ def main() -> None:
         action="store_true",
         help="Save the fitted model and verify it reloads",
     )
+    parser.add_argument("--side-volumes", action="store_true",
+                        help="Include 10s and 60s buy and sell volumes for logistic regression")
+    parser.add_argument("--market-features", action="store_true",
+                        help="Include side volumes, trade imbalance, microprice, VWAP and short windows")
     args = parser.parse_args()
+    if args.side_volumes and args.model not in (None, "logistic", "balanced_logistic"):
+        parser.error("--side-volumes requires logistic or balanced_logistic")
 
     metadata, splits = load_dataset(args.dataset)
     validate_chronology(splits)
 
     X_train, y_train = make_xy(splits["train"])
     X_validation, y_validation = make_xy(splits["validation"])
+
+    if args.side_volumes or args.market_features:
+        trades = read_trades()
+        for name, features in (("train", X_train), ("validation", X_validation)):
+            if args.market_features:
+                enriched = add_market_features(splits[name], trades, metadata["maxQuoteAge"])
+            else:
+                enriched = add_side_volumes(splits[name], trades)
+            for column in (EXTENDED_COLUMNS if args.market_features else SIDE_COLUMNS):
+                features[column] = enriched[column].to_numpy()
+        metadata = dict(metadata, featureColumns=list(X_train.columns))
 
     names = [args.model] if args.model else ["dummy", "logistic"]
     selected_name = args.model or "logistic"

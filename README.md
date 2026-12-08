@@ -1,10 +1,28 @@
 # River Quant Intelligence
 
-Watch BTC/USD move on Kraken and see how a classifier expects the mid-price to change over the next 10 seconds. River collects trades and quotes, computes market features in kdb+/q, and streams prices, predictions, and service health to a React dashboard through FastAPI.
+Watch BTC/USD move on Kraken and see how a classifier expects the mid-price to change over the next 5 seconds. River collects trades and quotes, computes market features in kdb+/q, and streams prices, predictions, and service health to a React dashboard through FastAPI.
+
+## BTC/USD results
+
+The five-second calibrated logistic regression reached **49.43% mean walk-forward accuracy** against a 43.10% majority baseline. On a later 2,617-row session it reached **55.06%** against 46.96%. We reused that session across experiments, so these results are exploratory. Adjacent one-second rows have overlapping labels.
+
+The sweep compared four classifiers across six horizons (1–120 seconds) and five neutral thresholds (0.25–3 basis points) using five expanding training windows and 26,414 development rows. Each split excludes training labels that reach the next window. The dashboard uses the five-second model.
+
+| Model | Horizon | Neutral band | Later accuracy | Macro F1 |
+| --- | ---: | ---: | ---: | ---: |
+| [Calibrated logistic regression](data/models/calibrated_5s_v1.joblib) | 5 s | ±0.25 bp | 55.06% | 0.377 |
+| [Tuned logistic regression](data/models/tuned_accuracy_v1.joblib) | 10 s | ±1 bp | 46.50% | 0.336 |
+| [Tuned random forest](data/models/tuned_macro_v1.joblib) | 10 s | ±1 bp | 45.29% | 0.345 |
+
+The 10-second comparison used 28,107 development rows and 2,727 later rows. The original six-feature logistic regression scored 45.76% on those same rows. The tuned logistic model never predicted Neutral there. The forest recognized 13 of 418 neutral outcomes.
+
+For the five-second target, two-stage classification reached 54.64%, standard logistic regression 54.45%, soft voting 54.03%, and five extra activity and price features 53.88%. Calibration increased accuracy but worsened log loss from 0.8673 to 0.8726 on matched training data. Treat the displayed probabilities as experimental.
+
+## Dashboard
 
 ![River Quant dashboard with a five-minute Bitcoin chart, market statistics, forecast probabilities, and service health](assets/images/btc-dashboard.png)
 
-*The five-minute BTC/USD chart shows a rebound to $46,830.60. The green dashed line marks the 10-second forecast.*
+*The screenshots and video show the earlier 10-second dashboard. The current forecast covers five seconds.*
 
 ## Video
 
@@ -18,7 +36,7 @@ https://github.com/user-attachments/assets/12d20c86-9b2f-4571-85ad-3e1214987ba3
 
 The Bitcoin card shows the ten-minute price change. The middle card shows the bid–ask spread alongside 60-second momentum and volatility. The prediction card shows how the model divides probability among three outcomes.
 
-With the default threshold of one basis point (0.01%), a mid-price move above +0.01% is **Up**, a move below −0.01% is **Down**, and anything in between, including both boundaries, is **Neutral**. The horizon is 10 seconds. River logs predictions in SQLite and places no orders.
+Over five seconds, a mid-price change above +0.0025% is **Up**, below −0.0025% is **Down**, and inside the band (including both endpoints) is **Neutral**. River logs predictions in SQLite and places no orders.
 
 ## API usage
 
@@ -40,7 +58,7 @@ curl 'http://127.0.0.1:8000/prediction'
 
 ## Architecture
 
-Follow a Kraken event from the top down. The live path scores the latest feature row every second. The training path uses recorded events to build labeled examples and produces the model that live inference loads.
+Follow a Kraken event from the top down. The live path scores the latest feature row every five seconds. The training path uses recorded events to build labeled examples and produces the model that live inference loads.
 
 ```mermaid
 flowchart TB
@@ -62,7 +80,7 @@ flowchart TB
     W -->|q IPC| TP
 
     subgraph train["3 · Dataset generation and training"]
-        DATA["q features and 10-second labels"] --> SPLIT["Chronological splits"]
+        DATA["q features and five-second labels"] --> SPLIT["Chronological splits"]
         SPLIT --> EVAL["Walk-forward model comparison"]
         SPLIT --> FIT["Fit scikit-learn pipeline"]
         FIT --> MODEL[("Versioned joblib model")]
@@ -94,7 +112,13 @@ The dashboard requests five minutes of price history over HTTP and merges it wit
 
 ## Model evaluation
 
-Training starts with a dummy classifier and logistic regression with standardized inputs. The [walk-forward evaluation](ml/walk_forward.py) compares models across successive time periods, including class-weighted logistic regression and random forests. Each fold trains on earlier observations and evaluates on later ones. Rows whose 10-second labels cross a split boundary are excluded to keep future prices out of training.
+Training starts with a dummy classifier and logistic regression with standardized inputs. The [walk-forward evaluation](ml/walk_forward.py) compares models across successive time periods, including class-weighted logistic regression and random forests. Each fold trains on earlier observations and evaluates on later ones. Rows whose labels cross a split boundary are excluded to keep future prices out of training.
+
+### Bundled models
+
+The [default calibrated model](data/models/calibrated_5s_v1.joblib) and both tuned models require local Kraken trade and quote captures alongside q features. The collectors create these files under `data/raw/`. Allow at least 60 seconds of uninterrupted coverage after startup. The logistic pipelines select 20 of 23 inputs and the forest uses all 23. The [legacy 10-second model](data/models/logistic_regression_v5.joblib) uses six q features.
+
+The loader checks exact versions. The bundled files use Python 3.15.2, scikit-learn 1.9.1, NumPy 2.5.5, SciPy 1.18.1, pandas 3.1.1 and joblib 1.6.0. Only load joblib files from trusted sources.
 
 ## Project layout
 
@@ -117,11 +141,11 @@ python -m pip install pykx websockets numpy pandas scikit-learn joblib fastapi '
 npm ci --prefix frontend
 ```
 
-The Python dependencies above are unpinned. Market data and trained models are generated locally under `data/`.
+The Python dependencies above are unpinned. Match the versions above to use the bundled models. Market data and additional checkpoints stay local.
 
 ### Run the dashboard
 
-If you already have the model configured in [scripts/start_live.sh](scripts/start_live.sh), run this from the project root.
+Run the bundled calibrated model from the project root.
 
 ```sh
 bash start.sh
@@ -129,9 +153,9 @@ bash start.sh
 
 Open the [dashboard](http://127.0.0.1:5173/) or [interactive API docs](http://127.0.0.1:8000/docs). Press Ctrl+C in the launcher terminal to stop the services.
 
-### Train your first model
+### Train a baseline
 
-The dashboard launcher defaults to `data/models/logistic_regression_v5.joblib`. On a fresh clone, build a model before launching the dashboard.
+New datasets default to five seconds and ±0.25 bp. These steps train an uncalibrated baseline. The bundled model uses a separate chronological calibration split.
 
 1. Run `bash scripts/start_pipeline.sh` to start the q services and Kraken collectors. Leave it running while trades and quotes accumulate.
 2. In a second terminal, activate the same environment and run the commands below. The generator requests the last hour of real-time data. Allow enough history for chronological splits and multiple classes in the training set.
@@ -143,4 +167,4 @@ python scripts/generate_dataset.py --minutes 60
 python -m ml.train data/datasets/btc_usd_v1 --save-model
 ```
 
-Set the default model path in [scripts/start_live.sh](scripts/start_live.sh) to the saved logistic regression file. Stop the collection pipeline with Ctrl+C before running `bash start.sh` so the two launchers do not compete for the same ports.
+Stop the collection pipeline with Ctrl+C before running `bash start.sh` so the launchers do not compete for ports. The dashboard continues to use the bundled calibrated model.

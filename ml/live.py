@@ -21,7 +21,7 @@ LOGGER = logging.getLogger(__name__)
 
 POLL_SECONDS = 0.25
 MAX_DECISION_LAG = pd.Timedelta(seconds=3)
-PREDICTION_INTERVAL = pd.Timedelta(seconds=10)
+DEFAULT_MODEL = PROJECT_ROOT / "data" / "models" / "calibrated_5s_v1.joblib"
 
 DEFAULT_LOG = PROJECT_ROOT / "data" / "predictions" / "live.sqlite3"
 
@@ -123,7 +123,11 @@ def process_target(handle, predictor: MarketPredictor, database: sqlite3.Connect
         LOGGER.info("Skipped %s: selected quote is stale", target)
         return
 
-    prediction = predictor.predict(rows)
+    try:
+        prediction = predictor.predict(rows, live=True)
+    except (OSError, ValueError) as error:
+        LOGGER.warning("Skipping prediction at %s: %s", target, error)
+        return
 
     finished = pd.Timestamp.now(tz="UTC")
     lag = finished - target
@@ -154,7 +158,7 @@ def run_live(handle, predictor: MarketPredictor, database: sqlite3.Connection, m
 
     while True:
         latest_complete_second = pd.Timestamp.now(tz="UTC").floor("s") - pd.Timedelta(seconds=1)
-        target = latest_complete_second.floor(PREDICTION_INTERVAL)
+        target = latest_complete_second.floor(pd.Timedelta(predictor.horizon))
 
         if last_attempted is None or target > last_attempted:
             last_attempted = target
@@ -171,7 +175,7 @@ def run_live(handle, predictor: MarketPredictor, database: sqlite3.Connection, m
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", type=Path)
+    parser.add_argument("model", type=Path, nargs="?", default=DEFAULT_MODEL)
     parser.add_argument("--port", type=int, default=5001)
     parser.add_argument("--log", type=Path, default=DEFAULT_LOG)
     args = parser.parse_args()

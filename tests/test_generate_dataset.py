@@ -86,9 +86,9 @@ trades:update eventTime:receiveTime,tradeId:til n from trades;
         automatic = subprocess.run(command + ["--minutes", "5", "--output", "data/auto"],
                                    capture_output=True, text=True, timeout=30)
         assert automatic.returncode == 0, automatic.stdout + automatic.stderr
-        assert "train     | 170" in automatic.stdout
-        assert "validation| 50" in automatic.stdout
-        assert "test      | 50" in automatic.stdout
+        assert "train     | 175" in automatic.stdout
+        assert "validation| 55" in automatic.stdout
+        assert "test      | 55" in automatic.stdout
         assert (tmp_path / "data/auto").is_file()
 
         original = (tmp_path / "data/auto").read_bytes()
@@ -105,9 +105,9 @@ trades:update eventTime:receiveTime,tradeId:til n from trades;
             "--end", "2026-11-30T12:08:00Z", "--output", "data/explicit",
         ], capture_output=True, text=True, timeout=30)
         assert explicit.returncode == 0, explicit.stdout + explicit.stderr
-        assert "train     | 110" in explicit.stdout
-        assert "validation| 110" in explicit.stdout
-        assert "test      | 110" in explicit.stdout
+        assert "train     | 115" in explicit.stdout
+        assert "validation| 115" in explicit.stdout
+        assert "test      | 115" in explicit.stdout
 
         historical = subprocess.run(
             command + [
@@ -127,7 +127,7 @@ trades:update eventTime:receiveTime,tradeId:til n from trades;
             historical.stdout + historical.stderr
         )
         assert "Source: hdb" in historical.stdout
-        assert "train     | 110" in historical.stdout
+        assert "train     | 115" in historical.stdout
 
         check = tmp_path / "verify_sources.q"
 
