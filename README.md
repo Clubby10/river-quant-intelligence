@@ -4,7 +4,7 @@ Watch BTC/USD move on Kraken and see how a classifier expects the mid-price to c
 
 ![River Quant dashboard with a five-minute Bitcoin chart, market statistics, forecast probabilities, and service health](assets/images/dashboard.png)
 
-*The dashboard is running with simulated prices, predictions, and health indicators. The dotted line extends the chart to the end of the forecast window.*
+*The five-minute BTC/USD chart shows a rebound to $46,830.60. The green dashed line marks the 10-second forecast.*
 
 ## Video
 
@@ -14,7 +14,7 @@ https://github.com/user-attachments/assets/12d20c86-9b2f-4571-85ad-3e1214987ba3
 
 ![Bitcoin price and ten-minute change alongside spread, momentum, volatility, and three forecast probabilities](assets/images/metrics.png)
 
-*In this simulated example, Up has the highest probability at 54%. That number describes one forecast. It does not measure historical accuracy.*
+*Up leads at 38.7%, just ahead of Down at 35.0%. Neutral accounts for the remaining 26.3%. These probabilities describe a single forecast, not historical accuracy.*
 
 The Bitcoin card shows the ten-minute price change. The middle card shows the bid–ask spread alongside 60-second momentum and volatility. The prediction card shows how the model divides probability among three outcomes.
 
