@@ -22,6 +22,7 @@ For the five-second target, two-stage classification reached 54.64%, standard lo
 
 ## BTC/USD results
 
+https://raw.githubusercontent.com/Clubby10/river-quant-intelligence/refs/heads/main/assets/images/btc-dashboard.png
 *The screenshots and video show the earlier 10-second dashboard. The current forecast covers five seconds.*
 
 ## Video
