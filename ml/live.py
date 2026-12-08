@@ -123,7 +123,11 @@ def process_target(handle, predictor: MarketPredictor, database: sqlite3.Connect
         LOGGER.info("Skipped %s: selected quote is stale", target)
         return
 
-    prediction = predictor.predict(rows)
+    try:
+        prediction = predictor.predict(rows, live=True)
+    except (OSError, ValueError) as error:
+        LOGGER.warning("Skipping prediction at %s: %s", target, error)
+        return
 
     finished = pd.Timestamp.now(tz="UTC")
     lag = finished - target

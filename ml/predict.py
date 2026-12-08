@@ -6,6 +6,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .market_features import EXTENDED_COLUMNS, add_market_features
+from .side_volume import SIDE_COLUMNS, add_side_volumes, read_trades
 from .artifacts import load_artifact
 from .dataset import load_dataset
 
@@ -70,7 +72,11 @@ class MarketPredictor:
 
         return X
 
-    def predict(self, rows: pd.DataFrame) -> pd.DataFrame:
+    def predict(self, rows: pd.DataFrame, *, live=False) -> pd.DataFrame:
+        if "micropriceBps" in self.feature_columns and not set(EXTENDED_COLUMNS).issubset(rows):
+            rows = add_market_features(rows, read_trades(recent=live), self.max_quote_age)
+        elif "buyVolume10s" in self.feature_columns and not set(SIDE_COLUMNS).issubset(rows):
+            rows = add_side_volumes(rows, read_trades(recent=live))
         X = self._prepare_features(rows)
 
         predicted_classes = self.model.predict(X)
@@ -106,7 +112,7 @@ def main() -> None:
     predictor = MarketPredictor(args.model)
     _, splits = load_dataset(args.dataset)
 
-    input_columns = ["sym", "predictionTime", *predictor.feature_columns,]
+    input_columns = ["sym", "predictionTime", *[c for c in predictor.feature_columns if c not in EXTENDED_COLUMNS]]
     rows = (splits["validation"].loc[:, input_columns].head(args.rows).copy())
 
     predictions = predictor.predict(rows)

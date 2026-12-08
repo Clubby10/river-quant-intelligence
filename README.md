@@ -40,7 +40,7 @@ curl 'http://127.0.0.1:8000/prediction'
 
 ## Architecture
 
-Follow a Kraken event from the top down. The live path scores the latest feature row every second. The training path uses recorded events to build labeled examples and produces the model that live inference loads.
+Follow a Kraken event from the top down. The live path scores the latest feature row every 10 seconds. The training path uses recorded events to build labeled examples and produces the model that live inference loads.
 
 ```mermaid
 flowchart TB
@@ -96,6 +96,28 @@ The dashboard requests five minutes of price history over HTTP and merges it wit
 
 Training starts with a dummy classifier and logistic regression with standardized inputs. The [walk-forward evaluation](ml/walk_forward.py) compares models across successive time periods, including class-weighted logistic regression and random forests. Each fold trains on earlier observations and evaluates on later ones. Rows whose 10-second labels cross a split boundary are excluded to keep future prices out of training.
 
+### BTC/USD experiment results
+
+The five-second calibrated logistic regression reached **49.43% mean walk-forward accuracy** against a 43.10% majority baseline. On a later 2,617-row session it reached **55.06%** against 46.96%. We reused that session across experiments, so these results are exploratory. Adjacent one-second rows have overlapping labels.
+
+The sweep compared four classifiers across six horizons (1–120 seconds) and five neutral thresholds (0.25–3 basis points) using five expanding training windows and 26,414 development rows. Each split excludes training labels that reach the next window. The five-second target uses a narrower neutral band than the dashboard default.
+
+| Model | Horizon | Neutral band | Later accuracy | Macro F1 |
+| --- | ---: | ---: | ---: | ---: |
+| [Calibrated logistic regression](data/models/calibrated_5s_v1.joblib) | 5 s | ±0.25 bp | 55.06% | 0.377 |
+| [Tuned logistic regression](data/models/tuned_accuracy_v1.joblib) | 10 s | ±1 bp | 46.50% | 0.336 |
+| [Tuned random forest](data/models/tuned_macro_v1.joblib) | 10 s | ±1 bp | 45.29% | 0.345 |
+
+The 10-second comparison used 28,107 development rows and 2,727 later rows. The original six-feature logistic regression scored 45.76% on those same rows. The tuned logistic model never predicted Neutral there. The forest recognized 13 of 418 neutral outcomes.
+
+For the five-second target, two-stage classification reached 54.64%, standard logistic regression 54.45%, soft voting 54.03%, and five extra activity and price features 53.88%. Calibration increased accuracy but worsened log loss from 0.8673 to 0.8726 on matched training data. Treat the displayed probabilities as experimental.
+
+### Bundled models
+
+The [dashboard default](data/models/logistic_regression_v5.joblib) uses six q features. The three experimental models also require local Kraken quote and trade captures in `data/raw/` covering the prediction window. The logistic pipelines select 20 of 23 inputs and the forest uses all 23. The dashboard defaults above describe the 10-second model. The five-second candidate was evaluated offline.
+
+The loader checks exact versions. The bundled files use Python 3.15.2, scikit-learn 1.9.1, NumPy 2.5.5, SciPy 1.18.1, pandas 3.1.1 and joblib 1.6.0. Only load joblib files from trusted sources.
+
 ## Project layout
 
 - [ingestion/](ingestion/) collects and validates Kraken events and writes them to q.
@@ -117,7 +139,7 @@ python -m pip install pykx websockets numpy pandas scikit-learn joblib fastapi '
 npm ci --prefix frontend
 ```
 
-The Python dependencies above are unpinned. Market data and trained models are generated locally under `data/`.
+The Python dependencies above are unpinned. Match the versions above to use the bundled models. Market data and additional checkpoints stay local.
 
 ### Run the dashboard
 
@@ -131,7 +153,7 @@ Open the [dashboard](http://127.0.0.1:5173/) or [interactive API docs](http://12
 
 ### Train your first model
 
-The dashboard launcher defaults to `data/models/logistic_regression_v5.joblib`. On a fresh clone, build a model before launching the dashboard.
+The dashboard launcher defaults to `data/models/logistic_regression_v5.joblib`. The repository includes this model. To train a replacement, follow these steps.
 
 1. Run `bash scripts/start_pipeline.sh` to start the q services and Kraken collectors. Leave it running while trades and quotes accumulate.
 2. In a second terminal, activate the same environment and run the commands below. The generator requests the last hour of real-time data. Allow enough history for chronological splits and multiple classes in the training set.

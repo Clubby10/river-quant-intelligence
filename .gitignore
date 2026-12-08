@@ -41,6 +41,12 @@ k4.lic
 .DS_Store
 
 # Local market data and database snapshots
-/data/
+/data/*
+!/data/models/
+/data/models/*
+!/data/models/logistic_regression_v5.joblib
+!/data/models/tuned_accuracy_v1.joblib
+!/data/models/tuned_macro_v1.joblib
+!/data/models/calibrated_5s_v1.joblib
 .vscode/settings.json
 .venv
