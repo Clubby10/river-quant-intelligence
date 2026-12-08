@@ -2,6 +2,12 @@
 
 Watch BTC/USD move on Kraken and see how a classifier expects the mid-price to change over the next 5 seconds. River collects trades and quotes, computes market features in kdb+/q, and streams prices, predictions, and service health to a React dashboard through FastAPI.
 
+## Dashboard
+
+![BTC/USD dashboard showing a five-second Down forecast and scrolling forecast history](assets/images/btc-dashboard-5s.png)
+
+*Dashed lines mark past five-second forecasts. Green means Up, red means Down, and gray means Neutral. Each line scrolls off the chart after five minutes.*
+
 ## BTC/USD results
 
 The five-second calibrated logistic regression reached **49.43% mean walk-forward accuracy** against a 43.10% majority baseline. On a later 2,617-row session it reached **55.06%** against 46.96%. We reused that session across experiments, so these results are exploratory. Adjacent one-second rows have overlapping labels.
@@ -17,13 +23,6 @@ The sweep compared four classifiers across six horizons (1–120 seconds) and fi
 The 10-second comparison used 28,107 development rows and 2,727 later rows. The original six-feature logistic regression scored 45.76% on those same rows. The tuned logistic model never predicted Neutral there. The forest recognized 13 of 418 neutral outcomes.
 
 For the five-second target, two-stage classification reached 54.64%, standard logistic regression 54.45%, soft voting 54.03%, and five extra activity and price features 53.88%. Calibration increased accuracy but worsened log loss from 0.8673 to 0.8726 on matched training data. Treat the displayed probabilities as experimental.
-
-## Dashboard
-
-## BTC/USD results
-
-https://raw.githubusercontent.com/Clubby10/river-quant-intelligence/refs/heads/main/assets/images/btc-dashboard.png
-*The screenshots and video show the earlier 10-second dashboard. The current forecast covers five seconds.*
 
 ## Video
 
