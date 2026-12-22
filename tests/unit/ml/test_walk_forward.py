@@ -83,3 +83,19 @@ def test_compare_models_returns_report_for_all_five_models():
         )
 
     json.dumps({"model_settings": settings, "results": records}, allow_nan=False)
+
+
+def test_baseline_scores_match_comparison_on_identical_folds():
+    from ml.walk_forward import evaluate_folds
+    from tests.helpers.market import observations
+
+    rows = observations()
+    start = rows.predictionTime.iloc[60]
+    minute = pd.Timedelta(minutes=1)
+    folds = build_folds(rows, start, minute, 1, start + minute)
+    baseline, _ = evaluate_folds(folds)
+    comparison, _ = compare_models(folds)
+    assert [row["model"] for row in baseline] == ["dummy", "logistic"]
+    assert baseline == [
+        row for row in comparison if row["model"] in ("dummy", "logistic")
+    ]

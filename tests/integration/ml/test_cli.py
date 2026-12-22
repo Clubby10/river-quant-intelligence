@@ -2,15 +2,17 @@ import sys
 
 import pytest
 
-from ml import train, artifacts, predict, dataset
-from tests.helpers.market import observations, model_metadata
+from ml import artifacts, dataset, predict, train
+from tests.helpers.market import model_metadata, observations
 
 
 def test_baseline_training_to_offline_prediction(tmp_path, monkeypatch, capsys):
     rows = observations(180)
-    splits = dict(
-        train=rows.iloc[:90], validation=rows.iloc[100:140], test=rows.iloc[150:]
-    )
+    splits = {
+        "train": rows.iloc[:90],
+        "validation": rows.iloc[100:140],
+        "test": rows.iloc[150:],
+    }
     source = tmp_path / "sample"
     rows.to_csv(source)
     for module in (dataset, train, predict):

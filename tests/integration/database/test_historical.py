@@ -6,7 +6,9 @@ pytestmark = pytest.mark.q
 
 
 def test_read_day_keeps_next_day_receive_times(tmp_path):
-    run_q(tmp_path, r'''
+    run_q(
+        tmp_path,
+        r"""
 \l q/historical.q
 
 .hdb.tradesForDay:{[day]
@@ -43,9 +45,11 @@ assert[all `BTC=quoteRows`sym];
 assert[2026.11.30D12:00:01=first tradeRows`receiveTime];
 assert[2026.12.01D00:00:01=last tradeRows`receiveTime];
 assert[2026.12.01D00:00:01=last quoteRows`receiveTime];
-''')
+""",
+    )
 
-WINDOW_FIXTURE = r'''
+
+WINDOW_FIXTURE = r"""
 \l q/historical.q
 
 .historical.catalog:{[connection]
@@ -81,10 +85,14 @@ WINDOW_FIXTURE = r'''
     };
 
 mock:{[request].[first request;1_request]};
-'''
+"""
+
 
 def test_window_searches_each_feed_and_respects_boundaries(tmp_path):
-    run_q(tmp_path, WINDOW_FIXTURE + r'''
+    run_q(
+        tmp_path,
+        WINDOW_FIXTURE
+        + r"""
 packet:.historical.readWindow[
     mock;
     `BTC;
@@ -104,10 +112,14 @@ assert[all 2026.12.01D00:00:01=tradeRows`receiveTime];
 assert[all 2026.12.01D00:00:01=quoteRows`receiveTime];
 
 assert[2026.11.29 in `date$tradeRows`eventTime];
-''')
+""",
+    )
+
 
 def test_conflicting_returned_trade_identity_is_rejected(tmp_path):
-    run_q(tmp_path, r'''
+    run_q(
+        tmp_path,
+        r"""
 \l q/historical.q
 
 rows:([]
@@ -118,4 +130,6 @@ rows:([]
     );
 
 .historical.mergeRows[rows;`sym`tradeId];
-''', error="Conflicting archived identities")
+""",
+        error="Conflicting archived identities",
+    )

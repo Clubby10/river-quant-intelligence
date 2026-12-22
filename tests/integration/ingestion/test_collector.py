@@ -82,14 +82,14 @@ def test_collector_to_rotation_replay_pipeline(tmp_path, monkeypatch, qdb, qtp):
                 }
             )
             yield "bad JSON"
-            good = dict(
-                symbol="BTC/USD",
-                trade_id=1,
-                timestamp="2026-11-28T12:00:00Z",
-                price=95000,
-                qty=0.002,
-                side="buy",
-            )
+            good = {
+                "symbol": "BTC/USD",
+                "trade_id": 1,
+                "timestamp": "2026-11-28T12:00:00Z",
+                "price": 95000,
+                "qty": 0.002,
+                "side": "buy",
+            }
             yield json.dumps(
                 {
                     "channel": "trade",
@@ -166,13 +166,13 @@ def test_collection_continues_while_database_is_unavailable(tmp_path, monkeypatc
                 }
             )
             assert await asyncio.to_thread(attempted.wait, 2)
-            good = dict(
-                symbol="BTC/USD",
-                timestamp="2026-11-28T12:00:00Z",
-                price=95000,
-                qty=0.002,
-                side="buy",
-            )
+            good = {
+                "symbol": "BTC/USD",
+                "timestamp": "2026-11-28T12:00:00Z",
+                "price": 95000,
+                "qty": 0.002,
+                "side": "buy",
+            }
             yield json.dumps(
                 {
                     "channel": "trade",

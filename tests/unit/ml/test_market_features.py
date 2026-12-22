@@ -53,17 +53,19 @@ def test_changing_future_quotes_and_trades_cannot_change_earlier_features(monkey
     now = pd.Timestamp("2025-05-01T12:00:00Z")
     times = pd.date_range(end=now + pd.Timedelta(seconds=1), periods=62, freq="s")
     quotes = pd.DataFrame(
-        dict(received=times, bid=99.0, ask=101.0, bidSize=2.0, askSize=2.0)
+        {"received": times, "bid": 99.0, "ask": 101.0, "bidSize": 2.0, "askSize": 2.0}
     )
-    trades = pd.DataFrame(dict(received=times, side="buy", price=100.0, size=1.0))
+    trades = pd.DataFrame(
+        {"received": times, "side": "buy", "price": 100.0, "size": 1.0}
+    )
     rows = pd.DataFrame(
-        dict(
-            sym=["BTC/USD"],
-            predictionTime=[now],
-            volume60s=[60.0],
-            spreadBps=[200.0],
-            bookImbalance=[0.0],
-        )
+        {
+            "sym": ["BTC/USD"],
+            "predictionTime": [now],
+            "volume60s": [60.0],
+            "spreadBps": [200.0],
+            "bookImbalance": [0.0],
+        }
     )
     monkeypatch.setattr(market, "read_quotes", lambda start, end: quotes)
     age = pd.Timedelta(seconds=5)

@@ -56,11 +56,11 @@ def test_feature_order_and_invalid_inputs():
 @pytest.mark.parametrize("boundary", ["train", "validation"])
 def test_labels_touching_next_split_are_rejected(boundary):
     rows = observations()
-    splits = dict(
-        train=rows.iloc[:50].copy(),
-        validation=rows.iloc[55:105].copy(),
-        test=rows.iloc[110:].copy(),
-    )
+    splits = {
+        "train": rows.iloc[:50].copy(),
+        "validation": rows.iloc[55:105].copy(),
+        "test": rows.iloc[110:].copy(),
+    }
     validate_chronology(splits)
     prior = splits[boundary]
     prior.loc[prior.index[-1], "labelEnd"] += pd.Timedelta(seconds=1)

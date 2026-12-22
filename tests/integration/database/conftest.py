@@ -30,6 +30,7 @@ def run_rdb(tmp_path, isolated_config):
             [exe, "check.q", "-q"],
             cwd=tmp_path,
             timeout=15,
+            check=False,
             capture_output=True,
             text=True,
         )

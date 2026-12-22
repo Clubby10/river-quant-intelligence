@@ -3,7 +3,7 @@
 import json
 import time
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import Thread
 
 from websockets.exceptions import ConnectionClosed
@@ -17,11 +17,11 @@ def feed(socket):
     assert request["params"]["symbol"] == ["BTC/USD"]
     socket.send(
         json.dumps(
-            dict(
-                method="subscribe",
-                success=True,
-                result=dict(channel=channel, symbol="BTC/USD"),
-            )
+            {
+                "method": "subscribe",
+                "success": True,
+                "result": {"channel": channel, "symbol": "BTC/USD"},
+            }
         )
     )
     try:
@@ -29,14 +29,14 @@ def feed(socket):
         while True:
             sequence += 1
             price = 80000 + (sequence // 5) % 17
-            item = dict(
-                timestamp=datetime.now(timezone.utc).isoformat(), symbol="BTC/USD"
-            )
+            item = {"timestamp": datetime.now(UTC).isoformat(), "symbol": "BTC/USD"}
             if channel == "trade":
                 item.update(price=price, qty=1, trade_id=sequence, side="buy")
             else:
                 item.update(bid=price - 1, ask=price + 1, bid_qty=1, ask_qty=2)
-            socket.send(json.dumps(dict(channel=channel, type="update", data=[item])))
+            socket.send(
+                json.dumps({"channel": channel, "type": "update", "data": [item]})
+            )
             time.sleep(0.2)
     except ConnectionClosed:
         return

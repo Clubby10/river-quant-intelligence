@@ -5,7 +5,7 @@ from tests.helpers.q_process import run_q
 pytestmark = pytest.mark.q
 
 
-FEATURE_FIXTURE = r'''
+FEATURE_FIXTURE = r"""
 \l q/historical.q
 
 n:181;
@@ -57,29 +57,34 @@ mock:{[request]calls+:1;.[first request;1_request]};
 
 start:2026.11.30D12:02:00;
 stop:2026.11.30D12:02:02;
-'''
+"""
+
 
 @pytest.mark.parametrize("covered", [True, False])
 def test_historical_features_match_rdb_and_keep_readiness(
     tmp_path,
     covered,
 ):
-    coverage = (
-        ""
-        if covered
-        else ".coverage.read:{[p;s;t].coverage.empty};\n"
-    )
+    coverage = "" if covered else ".coverage.read:{[p;s;t].coverage.empty};\n"
 
-    checks = r'''
+    checks = (
+        r"""
 assert[all actual`featuresReady];
 assert[all 2f=actual`volume60s];
 assert[all 100f=actual`vwap60s];
-''' if covered else r'''
+"""
+        if covered
+        else r"""
 assert[not any actual`featuresReady];
 assert[all null actual`volume60s];
-'''
+"""
+    )
 
-    run_q(tmp_path, FEATURE_FIXTURE + coverage + r'''
+    run_q(
+        tmp_path,
+        FEATURE_FIXTURE
+        + coverage
+        + r"""
 expected:.features.rdbMarketFeatures[
     mock;`BTC;start;stop;0D00:00:05];
 
@@ -94,7 +99,9 @@ assert[expected~actual];
 assert[2=count actual];
 assert[start=first actual`predictionTime];
 assert[2026.11.30D12:00:55=.test.readStart];
-''' + checks + r'''
+"""
+        + checks
+        + r"""
 quotes:update bid:999f,ask:1001f from quotes
     where receiveTime>=stop;
 
@@ -105,12 +112,19 @@ again:.historical.featurePacket[
     mock;`BTC;start;stop;0D00:00:05];
 
 assert[actual~again`features];
-''')
+""",
+    )
+
 
 def test_missing_archive_feed_is_rejected(tmp_path):
-    run_q(tmp_path, FEATURE_FIXTURE + r'''
+    run_q(
+        tmp_path,
+        FEATURE_FIXTURE
+        + r"""
 .test.catalog:update quotesPublished:0b from .test.catalog;
 
 .historical.featurePacket[
     mock;`BTC;start;stop;0D00:00:05];
-''', error="Expanded window includes a date without both published feeds")
+""",
+        error="Expanded window includes a date without both published feeds",
+    )

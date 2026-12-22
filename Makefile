@@ -1,14 +1,25 @@
 PYTHON ?= .venv/bin/python
 PYTEST = $(PYTHON) -m pytest -q
+CORE = -m "not q and not pykx and not system and not performance"
 
-.PHONY: test coverage
+# Vite permits only one supervised dashboard per checkout.
+.NOTPARALLEL:
+
+.PHONY: test test-core test-unit test-integration test-q test-api test-frontend
+.PHONY: test-system test-e2e test-all test-performance coverage coverage-core
+
 test:
 	$(PYTEST)
+
+test-core:
+	$(PYTEST) $(CORE)
+
+coverage-core: PYTEST += $(CORE)
+coverage-core: coverage
 
 coverage:
 	COVERAGE_CORE=ctrace $(PYTEST) --cov --cov-report=term-missing --cov-report=html --cov-report=xml
 
-.PHONY: test-unit test-integration test-q
 test-unit:
 	$(PYTEST) tests/unit
 
@@ -18,23 +29,21 @@ test-integration:
 test-q:
 	$(PYTEST) -m q
 
-.PHONY: test-api
 test-api:
 	$(PYTEST) tests/unit/api tests/integration/api
 
-.PHONY: test-frontend
 test-frontend:
 	npm --prefix frontend test
 
-.PHONY: test-system test-e2e
 test-system:
 	$(PYTEST) -m "system and not browser" tests/system
 
 test-e2e:
 	$(PYTEST) -m browser tests/system
 
-.PHONY: test-performance
 test-performance:
 	mkdir -p .benchmarks
 	$(PYTEST) -m performance tests/performance --benchmark-json=.benchmarks/latest.json
 	$(PYTHON) tests/performance/summary.py .benchmarks/latest.json
+
+test-all: test test-frontend test-system test-e2e

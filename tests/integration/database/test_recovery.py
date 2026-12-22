@@ -19,7 +19,9 @@ if[count quotes;exit 3];
 
 @pytest.mark.q
 def test_archive_coverage_and_cache_invalidation(run_rdb, tmp_path):
-    run_rdb(SETUP + """
+    run_rdb(
+        SETUP
+        + """
 .late.publish[d;enlist (cols trades)!r];
 .quoteArchive.stageDay[d;enlist (cols quotes)!qrow];
 .quoteArchive.publishDay[d];
@@ -32,14 +34,18 @@ hclose h;
 h:hopen `:data/tp/active;
 .rqi.appendTrade[h;s];
 hclose h;
-""")
+"""
+    )
     assert "Built mapped" in run_rdb(REPLAY)
     assert "Skipped verified" in run_rdb(REPLAY)
     run_rdb(SETUP + ".late.publish[d;enlist (cols trades)!(t;t;`ETH;1f;2f;42j)];")
-    assert "Skipped verified" in run_rdb(REPLAY + """
+    assert "Skipped verified" in run_rdb(
+        REPLAY
+        + """
 if[not .rqi.contains[.rqi.tradeIndex;`ETH;42j];exit 4];
 if[.rqi.contains[.rqi.tradeIndex;`SOL;42j];exit 5];
-""")
+"""
+    )
     (tmp_path / "data/recovery/checkpoint").write_bytes(b"damaged")
     assert "Built mapped" in run_rdb(REPLAY)
     for batch in (tmp_path / "data/late").glob("batch.*"):
@@ -55,7 +61,9 @@ if[count .recovery.state`covered;exit 8];
 
 @pytest.mark.q
 def test_empty_archive_and_uncovered_duplicates(run_rdb):
-    run_rdb(SETUP + """
+    run_rdb(
+        SETUP
+        + """
 `:data/tp/closed set ();
 h:hopen `:data/tp/closed;
 do[2;.rqi.appendTrade[h;r]];
@@ -64,12 +72,15 @@ hclose h;
 if[2<>.recovery.replay[`:data/tp/closed;2j;1b];exit 2];
 if[1<>count trades;exit 3];
 if[count .recovery.state`covered;exit 4];
-""")
+"""
+    )
 
 
 @pytest.mark.q
 def test_retention_requires_both_archived_identities(run_rdb):
-    run_rdb(SETUP + r"""
+    run_rdb(
+        SETUP
+        + r"""
 \l q/retention.q
 .retention.coverage:update `g#tradeId from enlist `sym`tradeId!r 2 5;
 .retention.quoteCoverage:update `g#quoteId from enlist `sym`quoteId!qrow 2 7;
@@ -83,4 +94,5 @@ if[.retention.covered;exit 3];
 .retention.quoteCoverage:0#.retention.quoteCoverage;
 .retention.inspect[(`.rqi.insertQuote;qrow)];
 if[.retention.covered;exit 4];
-""")
+"""
+    )

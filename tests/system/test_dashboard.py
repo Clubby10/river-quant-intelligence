@@ -81,6 +81,7 @@ def test_browser(tmp_path, fitted_model):
 
 def test_collector_reconnects_after_interrupted_subscriptions(tmp_path, fitted_model):
     from threading import Lock
+
     from tests.helpers.fake_kraken import feed
 
     attempts = []
@@ -103,7 +104,7 @@ def test_collector_reconnects_after_interrupted_subscriptions(tmp_path, fitted_m
             while stack.request("/health")["market_feed"] != "healthy":
                 if time.monotonic() > deadline:
                     pytest.fail(stack.diagnostics())
-                time.sleep(.2)
+                time.sleep(0.2)
             assert len(attempts) >= 4
             for name in ["quote_gaps.jsonl", "exchange_gaps.jsonl"]:
                 events = (stack.data / "gaps" / name).read_text().splitlines()

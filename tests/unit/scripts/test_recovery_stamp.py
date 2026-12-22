@@ -1,7 +1,7 @@
 import runpy
 
-from config import load_settings
 import config
+from config import load_settings
 
 
 def test_fingerprint_detects_archived_file_changes(tmp_path, monkeypatch, capsys):

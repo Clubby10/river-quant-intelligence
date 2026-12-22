@@ -24,8 +24,8 @@ def observations(n=180, start="2025-03-01T00:00:00Z"):
 
 
 def model_metadata():
-    return dict(
-        symbol="BTC/USD",
-        horizon=timedelta(seconds=5),
-        maxQuoteAge=timedelta(seconds=5),
-    )
+    return {
+        "symbol": "BTC/USD",
+        "horizon": timedelta(seconds=5),
+        "maxQuoteAge": timedelta(seconds=5),
+    }

@@ -59,7 +59,7 @@ def fitted_model(tmp_path, monkeypatch):
     from ml import artifacts
     from ml.dataset import make_xy
     from ml.train import train_logistic_regression
-    from tests.helpers.market import observations, model_metadata
+    from tests.helpers.market import model_metadata, observations
 
     rows = observations()
     source = tmp_path / "training.csv"

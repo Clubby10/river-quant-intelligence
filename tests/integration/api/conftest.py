@@ -4,20 +4,19 @@ Only the API imports need a stand-in on machines without PyKX. The system
 tests launch the unmodified app in a new process with real IPC.
 """
 
+import sys
 from contextlib import asynccontextmanager
 from importlib.util import find_spec
-import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi.testclient import TestClient
 
-
 with pytest.MonkeyPatch.context() as imports:
     if find_spec("pykx") is None:
         imports.setitem(sys.modules, "pykx", SimpleNamespace(Table=object))
-    from api import main, health, market, prediction
+    from api import health, main, market, prediction
 
 
 def identity(value):

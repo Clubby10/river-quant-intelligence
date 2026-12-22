@@ -1,15 +1,24 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
 import json
+from datetime import UTC, datetime, timedelta
+from threading import Event
 from unittest.mock import AsyncMock
 
 import pytest
 
+from api import main, streaming
 
-from api import streaming
 
+def test_websocket_degraded_snapshot_and_disconnect(client, monkeypatch):
+    # TestClient cancels the ASGI task on context exit. Let the handler finish
+    # its own disconnect cleanup before the client tears down the session.
+    disconnected = Event()
 
-def test_websocket_degraded_snapshot_and_disconnect(client):
+    async def stream(websocket, manager):
+        await streaming.stream_market_data(websocket, manager)
+        disconnected.set()
+
+    monkeypatch.setattr(main, "stream_market_data", stream)
     with client.websocket_connect("/ws/market") as ws:
         snapshot = [ws.receive_json() for _ in range(4)]
         assert [message["source"] for message in snapshot[:3]] == [
@@ -19,16 +28,18 @@ def test_websocket_degraded_snapshot_and_disconnect(client):
         ]
         assert snapshot[-1]["type"] == "health"
         assert snapshot[-1]["data"]["backend_api"] == "healthy"
+        ws.close()
+        assert disconnected.wait(timeout=2)
 
 
 @pytest.mark.asyncio
 async def test_expired_and_duplicate_forecasts_are_suppressed():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     def forecast(seconds):
         end = now + timedelta(seconds=seconds)
         return json.dumps(
-            dict(type="prediction", data={"horizon_end": end.isoformat()})
+            {"type": "prediction", "data": {"horizon_end": end.isoformat()}}
         )
 
     current = forecast(60)

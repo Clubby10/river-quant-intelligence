@@ -2,7 +2,7 @@
 
 import json
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from websockets.sync.client import connect
@@ -21,14 +21,14 @@ pytestmark = [pytest.mark.performance, pytest.mark.timeout(90)]
 @pytest.mark.parametrize("channel", ["trade", "ticker"])
 def test_decode_and_validate(benchmark, tmp_path, channel):
     stamp = "2025-04-03T00:00:00Z"
-    row = dict(symbol="BTC/USD", timestamp=stamp)
+    row = {"symbol": "BTC/USD", "timestamp": stamp}
     if channel == "trade":
         row.update(price=123, qty=1, trade_id=1, side="sell")
         decode = extract_trades
     else:
         row.update(bid=122, ask=124, bid_qty=1, ask_qty=2)
         decode = extract_quotes
-    raw = json.dumps(dict(channel=channel, type="update", data=[row]))
+    raw = json.dumps({"channel": channel, "type": "update", "data": [row]})
     log = RejectionLog(tmp_path / "rejections.jsonl")
     result = benchmark.pedantic(
         decode, args=(raw, stamp, "BTC/USD", log), rounds=500, warmup_rounds=10
@@ -50,36 +50,34 @@ def databases(tmp_path_factory):
     kx = pytest.importorskip("pykx")
     root = tmp_path_factory.mktemp("benchmark")
     stack = TestStack(root, root / "unused", "ws://127.0.0.1")
-    with stack.running(dashboard=False):
-        with (
-            kx.SyncQConnection(
-                host="127.0.0.1", port=stack.ports["tp"], timeout=10
-            ) as tp,
-            kx.SyncQConnection(
-                host="127.0.0.1", port=stack.ports["rdb"], timeout=10
-            ) as rdb,
-            kx.SyncQConnection(
-                host="127.0.0.1", port=stack.ports["hdb"], timeout=10
-            ) as hdb,
+    with (
+        stack.running(dashboard=False),
+        kx.SyncQConnection(host="127.0.0.1", port=stack.ports["tp"], timeout=10) as tp,
+        kx.SyncQConnection(
+            host="127.0.0.1", port=stack.ports["rdb"], timeout=10
+        ) as rdb,
+        kx.SyncQConnection(
+            host="127.0.0.1", port=stack.ports["hdb"], timeout=10
+        ) as hdb,
+    ):
+        # Archive one completed day and retain today's events for the RDB query.
+        tp(
+            "{[d]{[t;i].tp.acceptTrade[(t;t;`BTC;100f;1f;i)]}[d;] each til 1000;::}[`timestamp$.z.d-3]"
+        )
+        tp("{[i].tp.acceptTrade[(.z.p;.z.p;`BTC;101f;1f;i)]} each 1000+til 1000;")
+        deadline = time.monotonic() + 15
+        while (
+            not (stack.data / "hdb" / hdb("string .z.d-3").py().decode()).is_dir()
+            or rdb("count trades").py() != 1000
         ):
-            # Archive one completed day and retain today's events for the RDB query.
-            tp(
-                "{[d]{[t;i].tp.acceptTrade[(t;t;`BTC;100f;1f;i)]}[d;] each til 1000;::}[`timestamp$.z.d-3]"
-            )
-            tp("{[i].tp.acceptTrade[(.z.p;.z.p;`BTC;101f;1f;i)]} each 1000+til 1000;")
-            deadline = time.monotonic() + 15
-            while (
-                not (stack.data / "hdb" / hdb("string .z.d-3").py().decode()).is_dir()
-                or rdb("count trades").py() != 1000
-            ):
-                if time.monotonic() > deadline:
-                    pytest.fail(stack.diagnostics())
-                time.sleep(0.1)
-            rdb('system "l q/features.q"')
-            rdb(
-                "sampleQuotes:([]bid:1000#99f;ask:1000#101f;bidSize:1000#1f;askSize:1000#2f)"
-            )
-            yield tp, rdb, hdb
+            if time.monotonic() > deadline:
+                pytest.fail(stack.diagnostics())
+            time.sleep(0.1)
+        rdb('system "l q/features.q"')
+        rdb(
+            "sampleQuotes:([]bid:1000#99f;ask:1000#101f;bidSize:1000#1f;askSize:1000#2f)"
+        )
+        yield tp, rdb, hdb
 
 
 @pytest.mark.parametrize(
@@ -113,9 +111,7 @@ def test_market_http_and_stream(benchmark, tmp_path, fitted_model):
                     msg = json.loads(ws.recv(timeout=5))
                     if msg["type"] == "market_price":
                         event = datetime.fromisoformat(msg["data"]["timestamp"])
-                        ages.append(
-                            (datetime.now(timezone.utc) - event).total_seconds() * 1000
-                        )
+                        ages.append((datetime.now(UTC) - event).total_seconds() * 1000)
                 # Includes snapshot scheduling and network transit on loopback.
                 benchmark.extra_info["event_to_client_ms"] = ages
             response = benchmark.pedantic(

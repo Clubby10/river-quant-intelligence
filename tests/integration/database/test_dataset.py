@@ -6,7 +6,9 @@ pytestmark = pytest.mark.q
 
 
 def test_labels_coverage_and_chronological_boundaries(tmp_path):
-    run_q(tmp_path, r'''
+    run_q(
+        tmp_path,
+        r"""
 \l q/dataset.q
 
 n:240;
@@ -53,4 +55,5 @@ gapped:update quoteCoverage:0b from rows where i=5;
 labeled:.dataset.label[gapped;1f];
 
 assert[not first labeled`labelReady];
-''')
+""",
+    )

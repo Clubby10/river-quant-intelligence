@@ -79,14 +79,14 @@ def test_oversized_rejection_then_valid_record(tmp_path, trade):
 
 def test_bad_trade_does_not_discard_valid_siblings(tmp_path):
     log = RejectionLog(tmp_path / "rejected.jsonl")
-    good = dict(
-        symbol="BTC/USD",
-        trade_id=1,
-        timestamp="2026-11-28T12:00:00Z",
-        price=95000,
-        qty=0.002,
-        side="buy",
-    )
+    good = {
+        "symbol": "BTC/USD",
+        "trade_id": 1,
+        "timestamp": "2026-11-28T12:00:00Z",
+        "price": 95000,
+        "qty": 0.002,
+        "side": "buy",
+    }
     bad = {key: value for key, value in good.items() if key != "price"}
     message = {
         "channel": "trade",

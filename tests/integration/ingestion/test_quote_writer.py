@@ -16,9 +16,14 @@ def test_blank_malformed_and_accepted_quote_progress(tmp_path, monkeypatch, qdb)
     path = tmp_path / "quotes.jsonl"
     stamp = "2025-01-01T12:00:00Z"
     quote = normalize_quote(
-        dict(
-            symbol="BTC/USD", timestamp=stamp, bid=100, ask=101, bid_qty=1, ask_qty=0.4
-        ),
+        {
+            "symbol": "BTC/USD",
+            "timestamp": stamp,
+            "bid": 100,
+            "ask": 101,
+            "bid_qty": 1,
+            "ask_qty": 0.4,
+        },
         stamp,
         "snapshot",
     )

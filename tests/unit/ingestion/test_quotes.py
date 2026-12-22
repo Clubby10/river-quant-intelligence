@@ -15,9 +15,14 @@ from ingestion.rejections import RejectionLog
 
 STAMP = "2026-11-30T12:00:00.123456789Z"
 RECEIVED = "2026-11-30T12:00:00.124000+00:00"
-QUOTE = dict(
-    symbol="BTC/USD", timestamp=STAMP, bid=95000, ask=95002, bid_qty=0.4, ask_qty=0.7
-)
+QUOTE = {
+    "symbol": "BTC/USD",
+    "timestamp": STAMP,
+    "bid": 95000,
+    "ask": 95002,
+    "bid_qty": 0.4,
+    "ask_qty": 0.7,
+}
 ACK = {
     "method": "subscribe",
     "success": True,

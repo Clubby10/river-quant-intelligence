@@ -14,13 +14,13 @@ def test_quote_reader_bounds_and_incomplete_active_record(tmp_path):
         path = tmp_path / f"btc_usd_quotes.{index + 1:08d}.jsonl"
         with path.open("w") as stream:
             for t in segment:
-                row = dict(
-                    received_timestamp=t.isoformat(),
-                    bid=99,
-                    ask=101,
-                    bid_quantity=1,
-                    ask_quantity=2,
-                )
+                row = {
+                    "received_timestamp": t.isoformat(),
+                    "bid": 99,
+                    "ask": 101,
+                    "bid_quantity": 1,
+                    "ask_quantity": 2,
+                }
                 print(json.dumps(row), file=stream)
             if index:
                 stream.write('{"bid":')

@@ -65,3 +65,51 @@ def test_unexpected_feature_batch_is_rejected(database, monkeypatch, count):
         live.process_target(
             None, None, database, "key", pd.Timestamp("2025-05-01T00:00:00Z")
         )
+
+
+def test_loop_only_scores_each_completed_horizon_once(database, monkeypatch):
+    base = pd.Timestamp("2025-01-01T00:00:00Z")
+    clock = Mock()
+    clock.now.side_effect = [base + pd.Timedelta(seconds=s) for s in (1, 2, 5, 6)]
+    monkeypatch.setattr(
+        live, "pd", SimpleNamespace(Timestamp=clock, Timedelta=pd.Timedelta)
+    )
+    monkeypatch.setattr(
+        live,
+        "time",
+        SimpleNamespace(sleep=Mock(side_effect=[None, None, None, KeyboardInterrupt])),
+    )
+    process = Mock()
+    monkeypatch.setattr(live, "process_target", process)
+    with pytest.raises(KeyboardInterrupt):
+        live.run_live(None, SimpleNamespace(horizon="5s"), database, "key")
+    assert [call.args[-1] for call in process.call_args_list] == [
+        base,
+        base + pd.Timedelta(seconds=5),
+    ]
+
+
+def test_live_cli_uses_requested_port_log_and_closes_handle(
+    fitted_model, tmp_path, monkeypatch
+):
+    import hashlib
+    import sys
+
+    from config import settings
+
+    log = tmp_path / "custom.db"
+    monkeypatch.setattr(
+        sys, "argv", ["live", str(fitted_model), "--port", "6222", "--log", str(log)]
+    )
+    q = Mock(side_effect=[None, 42, None])
+    monkeypatch.setattr(live, "kx", SimpleNamespace(q=q, SymbolAtom=str))
+    monkeypatch.chdir(tmp_path)
+    run = Mock(side_effect=KeyboardInterrupt)
+    monkeypatch.setattr(live, "run_live", run)
+    live.main()
+    assert log.exists()
+    assert q.call_args_list[1].args[1] == f"{settings.network.host}:6222"
+    assert (
+        run.call_args.args[3] == hashlib.sha256(fitted_model.read_bytes()).hexdigest()
+    )
+    assert q.call_args.args == ("hclose", 42)

@@ -23,6 +23,7 @@ def run_q(tmp_path, body, error=None):
     result = subprocess.run(
         [executable, str(script), "-q"],
         cwd=ROOT,
+        check=False,
         capture_output=True,
         text=True,
         timeout=20,
