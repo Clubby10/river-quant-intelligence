@@ -241,7 +241,7 @@ def main() -> None:
         development_end,
     )
 
-    records, settings = compare_models(folds)
+    records, model_settings = compare_models(folds)
 
     if sha256_file(source) != dataset_hash:
         raise RuntimeError("Dataset changed during evaluation")
@@ -261,7 +261,7 @@ def main() -> None:
         "first_validation": first_validation.isoformat(),
         "window_minutes": args.window_minutes,
         "fold_count": args.folds,
-        "model_settings": settings,
+        "model_settings": model_settings,
         "results": records,
     }
 

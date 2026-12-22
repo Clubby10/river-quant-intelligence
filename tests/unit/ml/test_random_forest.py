@@ -2,9 +2,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-pytestmark = pytest.mark.pykx
-pytest.importorskip("pykx")
-
 from ml.dataset import FEATURE_COLUMNS
 from ml.evaluate import evaluate_classifier
 from ml.train import train_random_forest

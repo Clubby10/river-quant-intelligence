@@ -1,9 +1,5 @@
-import pytest
 import numpy as np
 import pandas as pd
-
-pytestmark = pytest.mark.pykx
-pytest.importorskip("pykx")
 
 from ml.dataset import FEATURE_COLUMNS
 from ml.train import (
@@ -13,11 +9,7 @@ from ml.train import (
 
 
 def test_balancing_changes_class_influence():
-    y = pd.Series(
-        ["down"] * 12
-        + ["unchanged"] * 3
-        + ["up"] * 15
-    )
+    y = pd.Series(["down"] * 12 + ["unchanged"] * 3 + ["up"] * 15)
 
     X = pd.DataFrame(
         0.0,
@@ -30,9 +22,7 @@ def test_balancing_changes_class_influence():
 
     for model in (ordinary, balanced):
         assert list(model.classes_) == ["down", "unchanged", "up"]
-        assert int(
-            model.named_steps["scaler"].n_samples_seen_
-        ) == len(X)
+        assert int(model.named_steps["scaler"].n_samples_seen_) == len(X)
 
     np.testing.assert_allclose(
         ordinary.predict_proba(X.iloc[:1])[0],

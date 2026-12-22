@@ -51,3 +51,20 @@ def pytest_collection_modifyitems(items):
     for item in items:
         if "qdb" in item.fixturenames:
             item.add_marker(pytest.mark.q)
+
+
+@pytest.fixture
+def fitted_model(tmp_path, monkeypatch):
+    """Produce a real, version-compatible model without using the user's datasets."""
+    from ml import artifacts
+    from ml.dataset import make_xy
+    from ml.train import train_logistic_regression
+    from tests.helpers.market import observations, model_metadata
+
+    rows = observations()
+    source = tmp_path / "training.csv"
+    rows.to_csv(source, index=False)
+    X, y = make_xy(rows)
+    model = train_logistic_regression(X, y)
+    monkeypatch.setattr(artifacts, "MODEL_DIRECTORY", tmp_path / "models")
+    return artifacts.save_artifact(model, source, model_metadata(), {}, X)

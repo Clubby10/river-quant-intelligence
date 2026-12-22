@@ -3,9 +3,6 @@ import json
 import pandas as pd
 import pytest
 
-pytestmark = pytest.mark.pykx
-pytest.importorskip("pykx")
-
 from ml.dataset import FEATURE_COLUMNS
 from ml.walk_forward import build_folds, compare_models
 
@@ -16,10 +13,12 @@ def sample_rows():
         periods=180,
         freq="s",
     )
-    return pd.DataFrame({
-        "predictionTime": times,
-        "labelEnd": times + pd.Timedelta(seconds=10),
-    })
+    return pd.DataFrame(
+        {
+            "predictionTime": times,
+            "labelEnd": times + pd.Timedelta(seconds=10),
+        }
+    )
 
 
 def test_fold_boundaries_exclude_overlapping_labels():
