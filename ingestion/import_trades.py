@@ -5,6 +5,8 @@ from collections.abc import Iterator
 
 import pykx as kx
 
+from config import settings
+
 from .q_writer import ACCEPT_TRADE, Q_HOST, Q_PORT, check_acknowledgement
 from .trade_types import to_q_row
 from .rejections import RejectionLog
@@ -12,8 +14,7 @@ from .log_rotation import list_log_files
 
 BATCH_SIZE = 1_000
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-INPUT_PATH = PROJECT_ROOT / "data" / "raw" / "btc_usd_trades.jsonl"
+INPUT_PATH = settings.paths.data_dir / "raw" / "btc_usd_trades.jsonl"
 
 def iter_batches(path: Path, batch_size: int, rejections: RejectionLog) -> Iterator[list[kx.List]]:
     if batch_size < 1:
@@ -69,8 +70,8 @@ def main() -> None:
     with kx.SyncQConnection(
         host=Q_HOST,
         port=Q_PORT,
-        timeout=5.0,
-        connection_timeout=2.0,
+        timeout=settings.ingestion.query_timeout_seconds,
+        connection_timeout=settings.ingestion.connect_timeout_seconds,
         reconnection_attempts=-1,
     ) as connection:
         journal_count = connection(".tp.logCount").py()

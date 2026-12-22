@@ -18,7 +18,7 @@
     if[(source=`hdb)&0=count explicit;
         '"HDB datasets require explicit boundaries"];
 
-    connection:hopen hsym `$"localhost:",getenv `RQI_DATASET_PORT;
+    connection:hopen hsym `$.cfg.runtime[`host],":",getenv `RQI_DATASET_PORT;
 
     bounds:$[count explicit;
         "P"$getenv each

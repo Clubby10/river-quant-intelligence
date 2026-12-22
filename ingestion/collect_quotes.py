@@ -5,34 +5,31 @@ import json
 import sys
 
 from datetime import datetime, timezone
-from pathlib import Path
 from time import monotonic
 
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
+from config import settings
+
 from .exchange_gaps import ExchangeGapTracker
 from .health import IngestionHealth
-from .log_rotation import DEFAULT_MAX_BYTES, RotatingJsonlWriter
 from .quote_messages import extract_quotes
 from .rejections import RejectionLog
-from .log_rotation import (DEFAULT_MAX_BYTES, RotatingJsonlWriter, list_log_files)
+from .log_rotation import DEFAULT_MAX_BYTES, RotatingJsonlWriter, list_log_files
 
+WEBSOCKET_URL = settings.exchange.url
+SYMBOL = settings.exchange.symbol
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
-WEBSOCKET_URL = "wss://ws.kraken.com/v2"
-SYMBOL = "BTC/USD"
-
-OUTPUT_PATH = PROJECT_ROOT / "data" / "raw" / "btc_usd_quotes.jsonl"
+OUTPUT_PATH = settings.paths.data_dir / "raw" / "btc_usd_quotes.jsonl"
 REJECTION_PATH = (
-    PROJECT_ROOT / "data" / "rejected" / "quote_messages.jsonl"
+    settings.paths.data_dir / "rejected" / "quote_messages.jsonl"
 )
-GAP_PATH = PROJECT_ROOT / "data" / "gaps" / "quote_gaps.jsonl"
+GAP_PATH = settings.paths.data_dir / "gaps" / "quote_gaps.jsonl"
 
 QUOTE_LOG_MAX_BYTES = DEFAULT_MAX_BYTES
-INITIAL_RETRY_DELAY = 1
-MAX_RETRY_DELAY = 30
+INITIAL_RETRY_DELAY = settings.ingestion.retry_seconds
+MAX_RETRY_DELAY = settings.ingestion.max_retry_seconds
 
 async def collect_quotes(health: IngestionHealth) -> None:
     output = RotatingJsonlWriter(
@@ -69,7 +66,11 @@ async def collect_quotes(health: IngestionHealth) -> None:
                 print(f"Subscribed to {SYMBOL} best bid/ask.", flush=True)
 
             try:
-                async with connect(WEBSOCKET_URL, open_timeout=15, close_timeout=5,) as websocket:
+                async with connect(
+                    WEBSOCKET_URL,
+                    open_timeout=settings.ingestion.open_timeout_seconds,
+                    close_timeout=settings.ingestion.close_timeout_seconds,
+                ) as websocket:
                     await websocket.send(json.dumps(subscription))
 
                     async for raw_message in websocket:

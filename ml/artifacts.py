@@ -14,11 +14,13 @@ import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator
 
+from config import settings
+
 from .market_features import EXTENDED_COLUMNS
 from .side_volume import SIDE_COLUMNS
 from .dataset import FEATURE_COLUMNS, PROJECT_ROOT
 
-MODEL_DIRECTORY = PROJECT_ROOT / "data" / "models"
+MODEL_DIRECTORY = settings.paths.data_dir / "models"
 
 def runtime_versions() -> dict[str, str]:
     packages = (

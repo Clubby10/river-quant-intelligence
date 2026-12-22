@@ -50,3 +50,6 @@ k4.lic
 !/data/models/calibrated_5s_v1.joblib
 .vscode/settings.json
 .venv
+
+# Machine-specific River settings
+/config/local.json

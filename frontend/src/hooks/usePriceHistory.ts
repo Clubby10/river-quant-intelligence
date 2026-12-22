@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { isMarketHistoryResponse } from "../types/market";
 import type { ChartPoint, MarketPrice } from "../types/market";
 
-const HISTORY_SECONDS = 300;
-const HISTORY_REFRESH_MS = 30_000;
+const HISTORY_SECONDS = __DASHBOARD__.history_seconds;
+const HISTORY_REFRESH_MS = __DASHBOARD__.refresh_ms;
 
 function toSecond(timestamp: number): number {
     return Math.floor(timestamp / 1000) * 1000;

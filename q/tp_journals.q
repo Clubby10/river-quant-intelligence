@@ -1,4 +1,5 @@
-.tp.logRoot:hsym `$ (system "cd"),"/data/tp";
+\l q/config.q
+.tp.logRoot:.cfg.path["tp"];
 .tp.manifestPath:.Q.dd[.tp.logRoot;`journals];
 .tp.utcDate:{.z.d};
 

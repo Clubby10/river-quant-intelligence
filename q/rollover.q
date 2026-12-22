@@ -8,7 +8,7 @@
 
 / Make one RDB request and close the connection on success or error
 .rollover.rdb:{[request]
-    connection:hopen `:localhost:5001;
+    connection:hopen .cfg.endpoint[`rdb];
 
     result:@[connection;request;
         {[h;error]
@@ -33,7 +33,7 @@
 
 / Verify HDB visibility, then clean up the corresponding live identities
 .rollover.finishLate:{[name]
-    connection:hopen `:localhost:5012;
+    connection:hopen .cfg.endpoint[`hdb];
 
     @[connection;(`.hdb.checkLate;name);
         {[h;error]
@@ -167,6 +167,6 @@
 
 .z.ts:{.rollover.tick[]};
 
-\t 5000
+system "t ",string "j"$.cfg.runtime`rolloverMs;
 
 .rollover.tick[];

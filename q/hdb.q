@@ -2,7 +2,7 @@
 \l q/quote_archive.q
 
 / Resolve this before loading changes the working dir
-.hdb.root:hsym `$ (system "cd"),"/data/hdb";
+.hdb.root:.cfg.path["hdb"];
 
 / Load or reload the historical database
 .hdb.load:{[]

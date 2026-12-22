@@ -1,0 +1,52 @@
+{
+  "network": {
+    "host": "127.0.0.1",
+    "tp_port": 5010,
+    "rdb_port": 5001,
+    "hdb_port": 5012,
+    "rollover_port": 5013,
+    "api_port": 8000,
+    "frontend_port": 5173
+  },
+  "paths": {
+    "data_dir": "data",
+    "prediction_log": "predictions/live.sqlite3"
+  },
+  "pipeline": {
+    "startup_timeout_seconds": 120,
+    "q_poll_seconds": 0.1,
+    "http_poll_seconds": 0.25,
+    "rollover_ms": 5000
+  },
+  "exchange": {
+    "url": "wss://ws.kraken.com/v2",
+    "symbol": "BTC/USD"
+  },
+  "ingestion": {
+    "retry_seconds": 1.0,
+    "max_retry_seconds": 30.0,
+    "open_timeout_seconds": 15.0,
+    "close_timeout_seconds": 5.0,
+    "connect_timeout_seconds": 2.0,
+    "query_timeout_seconds": 5.0,
+    "poll_seconds": 0.25,
+    "log_max_bytes": 16777216
+  },
+  "inference": {
+    "model": "data/models/calibrated_5s_v1.joblib",
+    "poll_seconds": 0.25,
+    "max_lag_seconds": 3.0
+  },
+  "api": {
+    "feed_max_age_seconds": 30,
+    "prediction_max_age_seconds": 30,
+    "market_interval_seconds": 1.0,
+    "health_interval_seconds": 5.0
+  },
+  "frontend": {
+    "history_seconds": 300,
+    "refresh_ms": 30000,
+    "retry_ms": 1000,
+    "max_retry_ms": 30000
+  }
+}

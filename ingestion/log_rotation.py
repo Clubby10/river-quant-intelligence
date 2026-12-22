@@ -7,7 +7,9 @@ import threading
 from pathlib import Path
 from collections.abc import Iterator
 
-DEFAULT_MAX_BYTES = 16 * 1024 * 1024 # 16 MiB per file
+from config import settings
+
+DEFAULT_MAX_BYTES = settings.ingestion.log_max_bytes
 MAX_SEGMENT_NUMBER = 99_999_999
 
 def list_log_files(base_path: Path) -> list[Path]:
@@ -93,7 +95,7 @@ class RotatingJsonlWriter:
         self._new_file = False
         self._size += len(payload)
 
-def follow_log_lines(base_path: Path, stop: threading.Event, poll_interval: float = 0.25, *, start_offset: int = 0,) -> Iterator[tuple[Path, int, int, bytes]]:
+def follow_log_lines(base_path: Path, stop: threading.Event, poll_interval: float = settings.ingestion.poll_seconds, *, start_offset: int = 0,) -> Iterator[tuple[Path, int, int, bytes]]:
     if poll_interval <= 0:
         raise ValueError("Polling interval must be positive.")
     

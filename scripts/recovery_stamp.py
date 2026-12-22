@@ -3,6 +3,8 @@
 import hashlib
 from pathlib import Path
 
+from config import settings
+
 
 def stamp(path: Path) -> str:
     info = path.stat()
@@ -20,9 +22,12 @@ def files(root: Path):
 
 
 if __name__ == "__main__":
-    indexes = "".join(stamp(path) for path in files(Path("data/recovery/ids")))
+    data = settings.paths.data_dir
+    indexes_dir = data / "recovery" / "ids"
+    indexes_dir.mkdir(parents=True, exist_ok=True)
+    indexes = "".join(stamp(path) for path in files(indexes_dir))
     print(hashlib.sha256(indexes.encode()).hexdigest())
     for root in ("hdb", "late", "quote_hdb", "quote_late"):
-        for path in files(Path("data") / root):
+        for path in files(data / root):
             print(stamp(path))
     print("end")

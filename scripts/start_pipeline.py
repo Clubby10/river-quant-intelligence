@@ -14,12 +14,16 @@ from urllib.request import urlopen
 from dataclasses import dataclass
 from pathlib import Path
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from config import ROOT as PROJECT_ROOT, settings
 import pykx as kx
 from pykx.exceptions import QError
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-LOG_DIR = PROJECT_ROOT / "data" / "logs"
-RUN_DIR = PROJECT_ROOT / "data" / "run"
+NETWORK = settings.network
+LOG_DIR = settings.paths.data_dir / "logs"
+RUN_DIR = settings.paths.data_dir / "run"
 
 @dataclass(frozen=True)
 class Service:
@@ -32,25 +36,25 @@ SERVICES = (
     Service(
         "tickerplant",
         "start_tp.sh",
-        5010,
+        NETWORK.tp_port,
         "(.z.i;.tp.logCount>=0)",
     ),
     Service(
         "rdb",
         "start_rdb.sh",
-        5001,
+        NETWORK.rdb_port,
         "(.z.i;.rdb.replayed>=0)",
     ),
     Service(
         "hdb",
         "start_hdb.sh",
-        5012,
+        NETWORK.hdb_port,
         "(.z.i;100h=type .hdb.tradesForDay)",
     ),
     Service(
         "rollover",
         "start_rollover.sh",
-        5013,
+        NETWORK.rollover_port,
         "(.z.i;100h=type .rollover.tick)",
     ),
 )
@@ -81,7 +85,7 @@ class Pipeline:
         self.check_children()
 
         if shutil.which("q") is None:
-            raise RuntimeError("Cannopt find q on PATH.")
+            raise RuntimeError("Cannot find q on PATH.")
         
         for service in SERVICES:
             script = PROJECT_ROOT / "scripts" / service.script
@@ -93,12 +97,11 @@ class Pipeline:
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
                 try:
-                    probe.bind(("127.0.0.1", service.port))
+                    probe.bind((NETWORK.host, service.port))
                 except OSError as error:
-                    raise RuntimeError(f"Port {service.port} for {service.name} " "is unavailable. Stop the exisiting service first.") from error
+                    raise RuntimeError(f"Port {service.port} for {service.name} " "is unavailable. Stop the existing service first.") from error
                 
-        for directory in ("tp","hdb","late","quote_hdb","quote_late","logs",):
-            (PROJECT_ROOT / "data" / directory).mkdir(parents=True, exist_ok=True)
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
 
     def start_process(self, name: str, command: list[str],) -> subprocess.Popen:
         self.check_children()
@@ -134,7 +137,7 @@ class Pipeline:
             self.check_children()
 
             try:
-                with kx.SyncQConnection(host="localhost", port=service.port, timeout=1.0, connection_timeout=1.0, reconnection_attempts=-1,) as connection:
+                with kx.SyncQConnection(host=NETWORK.host, port=service.port, timeout=1.0, connection_timeout=1.0, reconnection_attempts=-1,) as connection:
                     result = connection(service.readiness_query).py()
 
             except (OSError, QError, RuntimeError) as error:
@@ -162,7 +165,7 @@ class Pipeline:
 
                 last_error = "Service answered but is not ready."
 
-            time.sleep(0.1)
+            time.sleep(settings.pipeline.q_poll_seconds)
 
         raise RuntimeError(
             f"{service.name} did not become ready within "
@@ -181,19 +184,18 @@ class Pipeline:
                         return
             except OSError:
                 pass
-            time.sleep(0.25)
+            time.sleep(settings.pipeline.http_poll_seconds)
         raise RuntimeError(f"Timed out waiting for {url}. Check {LOG_DIR}")
 
     def start_dashboard(self) -> None:
         self.start_process("inference", ["bash", "scripts/start_live.sh"])
         self.start_process("api", ["bash", "scripts/start_api.sh"])
-        self.wait_http("http://127.0.0.1:8000/openapi.json")
+        self.wait_http(f"{NETWORK.api_url}/openapi.json")
         self.start_process("frontend", [
             "node", "frontend/node_modules/vite/bin/vite.js", "frontend",
-            "--host", "127.0.0.1", "--port", "5173", "--strictPort",
         ])
-        self.wait_http("http://127.0.0.1:5173/")
-        print("Dashboard: http://127.0.0.1:5173/   API: http://127.0.0.1:8000/docs")
+        self.wait_http(f"{NETWORK.frontend_url}/")
+        print(f"Dashboard: {NETWORK.frontend_url}/   API: {NETWORK.api_url}/docs")
 
     def monitor(self) -> None:
         print("Pipeline process started. Press Ctrl+C to stop.")
@@ -249,7 +251,7 @@ def main() -> int:
     parser.add_argument(
         "--startup-timeout",
         type=int,
-        default=120,
+        default=settings.pipeline.startup_timeout_seconds,
         help="Maximum readiness wait per q service, in seconds.",
     )
     args = parser.parse_args()
@@ -279,10 +281,10 @@ def main() -> int:
                         raise RuntimeError("Node.js is missing from PATH.")
                     if not (PROJECT_ROOT / "frontend/node_modules/vite/bin/vite.js").is_file():
                         raise RuntimeError("Run npm ci in frontend first.")
-                    for port in (8000, 5173):
+                    for port in (NETWORK.api_port, NETWORK.frontend_port):
                         with socket.socket() as probe:
                             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                            probe.bind(("127.0.0.1", port))
+                            probe.bind((NETWORK.host, port))
 
                 for service in SERVICES:
                     pipeline.start_database(service)

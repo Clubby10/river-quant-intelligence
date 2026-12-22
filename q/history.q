@@ -5,7 +5,7 @@
 
 / Read a snapshot of one UTC event date from the RDB
 .history.readSnapshot:{[day]
-    connection:hopen `:localhost:5001;
+    connection:hopen .cfg.endpoint[`rdb];
     
     snapshot:@[connection;
         ({[d]
@@ -149,7 +149,7 @@
 
     .history.refreshHdb[day];
 
-    connection:hopen `:localhost:5001;
+    connection:hopen .cfg.endpoint[`rdb];
 
     result:@[connection;(`.rdb.completeDay;receipt);
         {[h;error]
@@ -181,7 +181,7 @@
 
     manifest:.archive.checkReady[dateName;day];
 
-    connection:hopen `:localhost:5012;
+    connection:hopen .cfg.endpoint[`hdb];
 
     result:@[connection;(`.hdb.refreshDay;day;manifest`rows);
         {[h;error]

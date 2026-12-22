@@ -9,6 +9,8 @@ from uuid import uuid4
 
 import pandas as pd
 
+from config import settings
+
 from .artifacts import runtime_versions
 from .dataset import (
     FEATURE_COLUMNS,
@@ -263,7 +265,7 @@ def main() -> None:
         "results": records,
     }
 
-    directory = PROJECT_ROOT / "data" / "experiments"
+    directory = settings.paths.data_dir / "experiments"
     directory.mkdir(parents=True, exist_ok=True)
 
     output = directory / f"walk_forward_{uuid4().hex}.json"

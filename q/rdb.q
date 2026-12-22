@@ -277,7 +277,7 @@
 .rdb.start:{[]
     .recovery.start[];
 
-    .rdb.tp:hopen `:localhost:5010;
+    .rdb.tp:hopen .cfg.endpoint[`tp];
     .rdb.recovery:.rdb.tp ".tp.subscribe[]";
 
     .rdb.replayed:.rdb.replayJournals[.rdb.recovery];

@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pykx as kx
 
+from config import settings
+
 from .backlog_writer import POLL_INTERVAL, run_writer
 from .health import IngestionHealth
 from .replay_cursor import pending_lines
@@ -15,8 +17,7 @@ from .quote_types import to_q_quote_row
 from .quote_validation import validate_quote
 from .rejections import RejectionLog
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-REJECTION_PATH = PROJECT_ROOT / "data" / "rejected" / "quotes.jsonl"
+REJECTION_PATH = settings.paths.data_dir / "rejected" / "quotes.jsonl"
 
 ACCEPT_QUOTE = ".tp.acceptQuote"
 

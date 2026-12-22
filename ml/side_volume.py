@@ -1,13 +1,14 @@
 """Add BTC volume by aggressor side using local Kraken receive timestamps."""
 
 import json
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from config import settings
+
 SIDE_COLUMNS = ("buyVolume10s", "sellVolume10s", "buyVolume60s", "sellVolume60s")
-RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
+RAW = settings.paths.data_dir / "raw"
 
 
 def read_trades(directory=RAW, *, recent=False):

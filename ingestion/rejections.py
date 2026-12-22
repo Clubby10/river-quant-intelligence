@@ -6,11 +6,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from collections.abc import Callable
 
+from config import settings
+
 from .trade_validation import validate_trade
 from .log_rotation import DEFAULT_MAX_BYTES, RotatingJsonlWriter
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-REJECTION_PATH = PROJECT_ROOT / "data" / "rejected" / "trades.jsonl"
+REJECTION_PATH = settings.paths.data_dir / "rejected" / "trades.jsonl"
 
 class RejectionLog:
     def __init__(self, path: Path = REJECTION_PATH, *, max_bytes: int = DEFAULT_MAX_BYTES, validator: Callable[[object], None] = validate_trade,) -> None:

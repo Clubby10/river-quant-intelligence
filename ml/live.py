@@ -14,16 +14,18 @@ import pandas as pd
 import pykx as kx
 from pykx.exceptions import QError
 
+from config import settings
+
 from .dataset import PROJECT_ROOT
 from .predict import MarketPredictor
 
 LOGGER = logging.getLogger(__name__)
 
-POLL_SECONDS = 0.25
-MAX_DECISION_LAG = pd.Timedelta(seconds=3)
-DEFAULT_MODEL = PROJECT_ROOT / "data" / "models" / "calibrated_5s_v1.joblib"
+POLL_SECONDS = settings.inference.poll_seconds
+MAX_DECISION_LAG = pd.Timedelta(seconds=settings.inference.max_lag_seconds)
+DEFAULT_MODEL = settings.inference.model
 
-DEFAULT_LOG = PROJECT_ROOT / "data" / "predictions" / "live.sqlite3"
+DEFAULT_LOG = settings.paths.prediction_log
 
 def open_prediction_log(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -176,7 +178,7 @@ def run_live(handle, predictor: MarketPredictor, database: sqlite3.Connection, m
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path, nargs="?", default=DEFAULT_MODEL)
-    parser.add_argument("--port", type=int, default=5001)
+    parser.add_argument("--port", type=int, default=settings.network.rdb_port)
     parser.add_argument("--log", type=Path, default=DEFAULT_LOG)
     args = parser.parse_args()
 
@@ -203,7 +205,7 @@ def main() -> None:
         try:
             handle = kx.q(
                 "{hopen (hsym x;5000)}",
-                kx.SymbolAtom(f"localhost:{args.port}"),
+                kx.SymbolAtom(f"{settings.network.host}:{args.port}"),
             )
 
             LOGGER.info(

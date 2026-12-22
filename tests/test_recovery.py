@@ -12,7 +12,7 @@ from ingestion.health import IngestionHealth
 
 
 @pytest.fixture
-def run_q(tmp_path):
+def run_q(tmp_path, isolated_config):
     exe = shutil.which("q")
     if not exe:
         pytest.skip("q executable required")

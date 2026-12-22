@@ -24,7 +24,7 @@ def test_incomplete_explicit_bounds_are_rejected():
 
 
 @pytest.mark.skipif(Q is None, reason="q executable is required")
-def test_cli_automatic_and_explicit_generation(tmp_path):
+def test_cli_automatic_and_explicit_generation(tmp_path, isolated_config):
     # Copy only code: this test must never depend on the user's data/gaps logs.
     shutil.copytree(ROOT / "q", tmp_path / "q")
     (tmp_path / "scripts").mkdir()

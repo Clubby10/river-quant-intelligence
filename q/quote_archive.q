@@ -1,7 +1,8 @@
+\l q/config.q
 \l q/quote_validation.q
 
-.quoteArchive.root:hsym `$ (system "cd"),"/data/quote_hdb";
-.quoteArchive.lateRoot:hsym `$ (system "cd"),"/data/quote_late";
+.quoteArchive.root:.cfg.path["quote_hdb"];
+.quoteArchive.lateRoot:.cfg.path["quote_late"];
 
 .quoteArchive.empty:([]
     eventTime:`timestamp$();

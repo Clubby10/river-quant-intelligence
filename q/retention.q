@@ -3,12 +3,12 @@
 .retention.quoteCoverage:
     select sym,quoteId from .quoteArchive.empty;
 
-.retention.logRoot:hsym `$ (system "cd"),"/data/tp";
+.retention.logRoot:.cfg.path["tp"];
 .retention.nextCheck:.z.p;
 .retention.lastError:"";
 
 .retention.tp:{[request]
-    connection:hopen `:localhost:5010;
+    connection:hopen .cfg.endpoint[`tp];
 
     result:@[connection;request;
         {[h;error]
