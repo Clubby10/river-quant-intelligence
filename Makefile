@@ -7,3 +7,13 @@ test:
 
 coverage:
 	$(PYTEST) --cov --cov-report=term-missing --cov-report=html --cov-report=xml
+
+.PHONY: test-unit test-integration test-q
+test-unit:
+	$(PYTEST) tests/unit
+
+test-integration:
+	$(PYTEST) tests/integration
+
+test-q:
+	$(PYTEST) -m q
