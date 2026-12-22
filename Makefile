@@ -17,3 +17,7 @@ test-integration:
 
 test-q:
 	$(PYTEST) -m q
+
+.PHONY: test-api
+test-api:
+	$(PYTEST) tests/unit/api tests/integration/api
