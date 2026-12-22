@@ -6,7 +6,6 @@ import os
 import sys
 import threading
 from datetime import datetime, timezone
-from pathlib import Path
 
 os.environ["PYKX_THREADING"] = "1"
 
@@ -14,6 +13,8 @@ import pykx as kx
 
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
+
+from config import settings
 
 from .backlog_writer import run_writer
 from .exchange_messages import extract_trades
@@ -25,18 +26,17 @@ from .collect_quotes import collect_quotes, report_quote_health
 from . import collect_quotes as quote_feed
 from .quote_writer import run_quote_writer
 
-WEBSOCKET_URL = "wss://ws.kraken.com/v2"
-SYMBOL = "BTC/USD"
+WEBSOCKET_URL = settings.exchange.url
+SYMBOL = settings.exchange.symbol
 
 CRYPTO, CURRENCY = SYMBOL.split("/")
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-OUTPUT_PATH = PROJECT_ROOT / "data" / "raw" / f"{CRYPTO.lower()}_{CURRENCY.lower()}_trades.jsonl"
-EXCHANGE_REJECTION_PATH = (PROJECT_ROOT / "data" / "rejected" / "exchange_messages.jsonl")
-GAP_PATH = PROJECT_ROOT / "data" / "gaps" / "exchange_gaps.jsonl"
+OUTPUT_PATH = settings.paths.data_dir / "raw" / f"{CRYPTO.lower()}_{CURRENCY.lower()}_trades.jsonl"
+EXCHANGE_REJECTION_PATH = (settings.paths.data_dir / "rejected" / "exchange_messages.jsonl")
+GAP_PATH = settings.paths.data_dir / "gaps" / "exchange_gaps.jsonl"
 
-INITIAL_RETRY_DELAY = 1
-MAX_RETRY_DELAY = 30
+INITIAL_RETRY_DELAY = settings.ingestion.retry_seconds
+MAX_RETRY_DELAY = settings.ingestion.max_retry_seconds
 TRADE_LOG_MAX_BYTES = DEFAULT_MAX_BYTES
 
 async def collect_trades(health: IngestionHealth) -> None:
@@ -71,8 +71,8 @@ async def collect_trades(health: IngestionHealth) -> None:
             try:
                 async with connect(
                     WEBSOCKET_URL,
-                    open_timeout=15,
-                    close_timeout=5,
+                    open_timeout=settings.ingestion.open_timeout_seconds,
+                    close_timeout=settings.ingestion.close_timeout_seconds,
                 ) as websocket:
                     await websocket.send(json.dumps(subscription))
 

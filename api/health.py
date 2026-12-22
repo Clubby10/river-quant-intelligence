@@ -6,11 +6,12 @@ import asyncio
 
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Literal
 from pydantic import BaseModel
 
 import pykx as kx
+
+from config import settings
 
 ComponentStatus = Literal["healthy", "unhealthy", "unknown"]
 
@@ -22,28 +23,32 @@ class HealthResponse(BaseModel):
 
 logger = logging.getLogger(__name__)
 
-SYMBOL = "BTC/USD"
-PREDICTION_MAX_AGE = timedelta(seconds=30)
-PREDICTION_LOG = Path(__file__).resolve().parents[1] / "data" / "predictions" / "live.sqlite3"
+SYMBOL = settings.exchange.symbol
+PREDICTION_MAX_AGE = timedelta(seconds=settings.api.prediction_max_age_seconds)
+PREDICTION_LOG = settings.paths.prediction_log
 
 FEED_QUERY = """
-{[s]
+{[s;maxAge]
     latestTrade:exec max receiveTime from trades where sym=s;
     latestQuote:exec max receiveTime from quotes where sym=s;
     times:(latestTrade;latestQuote);
     now:.z.p;
-    all times within (now-0D00:00:30;now)
+    all times within (now-maxAge;now)
 }
 """
 
 async def check_market_data() -> tuple[ComponentStatus, ComponentStatus]:
     try: 
         async with kx.AsyncQConnection(
-                host="127.0.0.1",
-                port=5001,
+                host=settings.network.host,
+                port=settings.network.rdb_port,
                 connection_timeout=1.0,
                 timeout=1.0,) as connection:
-            result = await connection(FEED_QUERY, kx.SymbolAtom(SYMBOL))
+            result = await connection(
+                FEED_QUERY,
+                kx.SymbolAtom(SYMBOL),
+                kx.TimespanAtom(timedelta(seconds=settings.api.feed_max_age_seconds)),
+            )
             feed_is_fresh = result.py()
     except (kx.PyKXException, OSError, RuntimeError):
         logger.warning("Could not query the market RDB", exc_info=True)

@@ -1,7 +1,7 @@
 \l q/late.q
 
 / Shared location of published historical partitions
-.archive.root:hsym `$ (system "cd"),"/data/hdb";
+.archive.root:.cfg.path["hdb"];
 
 / Verify persisted data before using a published or staged partition
 .archive.checkReady:{[partitionName;day]

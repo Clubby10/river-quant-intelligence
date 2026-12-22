@@ -1,4 +1,5 @@
-.late.root:hsym `$ (system "cd"),"/data/late";
+\l q/config.q
+.late.root:.cfg.path["late"];
 
 .late.empty:([]eventTime:`timestamp$();
     receiveTime:`timestamp$();

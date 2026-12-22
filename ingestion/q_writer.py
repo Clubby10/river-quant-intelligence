@@ -5,10 +5,12 @@ from typing import AsyncIterator
 
 import pykx as kx
 
+from config import settings
+
 from .trade_types import to_q_row
 
-Q_HOST = "localhost"
-Q_PORT = 5010
+Q_HOST = settings.network.host
+Q_PORT = settings.network.tp_port
 
 ACCEPT_TRADE = ".tp.acceptTrade"
 

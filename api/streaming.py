@@ -9,6 +9,8 @@ from typing import Literal
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
+from config import settings
+
 from .connections import ConnectionManager, MarketSnapshot
 from .health import HealthResponse, get_system_health
 from .market import MarketPriceResponse, MarketStatsResponse, get_market_price, get_market_stats
@@ -16,8 +18,8 @@ from .prediction import PredictionResponse, get_current_prediction
 
 logger = logging.getLogger(__name__)
 
-MARKET_UPDATE_INTERVAL = 1.0
-HEALTH_UPDATE_INTERVAL = 5.0
+MARKET_UPDATE_INTERVAL = settings.api.market_interval_seconds
+HEALTH_UPDATE_INTERVAL = settings.api.health_interval_seconds
 
 class MarketPriceMessage(BaseModel):
     type: Literal["market_price"] = "market_price"

@@ -130,7 +130,7 @@ def test_rotation_reconnect_and_gap_restoration(monkeypatch):
     assert len(list_log_files(collector.OUTPUT_PATH)) == 3
     assert len({r['quote_id'] for r in records}) == 3
     assert [r['is_snapshot'] for r in records] == [True, False, True]
-    assert waits == [1]
+    assert waits == [collector.INITIAL_RETRY_DELAY]
     assert health.snapshot().collected == 3
     assert health.snapshot().exchange_rejected == 1
     assert health.snapshot().exchange_reconnects == 1

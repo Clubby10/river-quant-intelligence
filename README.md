@@ -122,6 +122,7 @@ The loader checks exact versions. The bundled files use Python 3.15.2, scikit-le
 
 ## Project layout
 
+- [config/](config/) defines runtime defaults and validates local and environment overrides.
 - [ingestion/](ingestion/) collects and validates Kraken events and writes them to q.
 - [q/](q/) manages journals, real-time and historical tables, feature calculations, and labels.
 - [ml/](ml/) trains, evaluates, saves, and runs classifiers.
@@ -142,6 +143,59 @@ npm ci --prefix frontend
 ```
 
 The Python dependencies above are unpinned. Match the versions above to use the bundled models. Market data and additional checkpoints stay local.
+
+### Configure the services
+
+The examples and diagram use the defaults in [config/defaults.json](config/defaults.json). You can start River without creating a configuration file. To change settings on your machine, create `config/local.json` and include only the keys you want to change. Git ignores this file.
+
+For example, this moves the RDB, API and dashboard to three different ports.
+
+```json
+{
+  "network": {
+    "rdb_port": 6001,
+    "api_port": 8100,
+    "frontend_port": 5273
+  }
+}
+```
+
+Restart with `bash start.sh` and open [the dashboard on port 5273](http://127.0.0.1:5273/). Both the HTTP and WebSocket proxies will connect to the API on port 8100. The launcher prints the active URLs.
+
+| Key under `network` | Default | Service |
+| --- | ---: | --- |
+| `tp_port` | 5010 | Tickerplant |
+| `rdb_port` | 5001 | Real-time database and standalone `start_db.sh` |
+| `hdb_port` | 5012 | Historical database |
+| `rollover_port` | 5013 | Rollover |
+| `api_port` | 8000 | FastAPI |
+| `frontend_port` | 5173 | Vite dashboard |
+
+Use six distinct integer ports from 1 to 65535. The local stack uses `network.host` (default `127.0.0.1`) for client connections and the web servers. Use a loopback IPv4 address or `localhost`. The q launchers set the listening port with `-p`.
+
+**Override order** from highest to lowest is an explicit command-line argument where supported, an environment variable, `config/local.json`, then `config/defaults.json`. Use `RQI_<SECTION>_<KEY>` in uppercase for any setting. For example, to change the API port for one dashboard run, use `RQI_NETWORK_API_PORT=8100 bash start.sh`. Export the same variables in any separate terminals that run clients. A standalone command's `--port` affects only that command.
+
+Run this command from the repository root to check all six ports without starting services.
+
+```sh
+python3 -m config
+```
+
+The q scripts and Vite call the same Python loader at startup, so keep `python3` on your PATH even when using `npm run dev`. Restart processes after changes. Rebuild the frontend to update browser preferences in a production build.
+
+| Section | What it controls |
+| --- | --- |
+| `paths` | Data root and SQLite prediction log |
+| `pipeline` | Startup deadline, readiness polling and rollover interval |
+| `exchange` | Kraken WebSocket URL and symbol. Only BTC/USD is supported |
+| `ingestion` | Retry delays, connection and query timeouts, polling and file rotation size |
+| `inference` | Model file, polling interval and maximum decision lag |
+| `api` | Feed and prediction freshness thresholds and streaming intervals |
+| `frontend` | Chart history (1–3,600 seconds), refresh interval and WebSocket retry delays |
+
+**Storage** follows `paths.data_dir`, which defaults to `data` relative to the repository root. Raw captures, journals, recovery indexes, archives, logs, datasets and newly trained models use directories under that root. Stop all services before switching roots. An empty directory starts a fresh history. Changing the setting leaves existing files in place.
+
+Relative `paths.prediction_log` values resolve under the data root. Relative `inference.model` values resolve under the repository root so the bundled model remains available with a fresh data directory. Absolute paths work for both. The model artifact determines the forecast horizon and feature requirements.
 
 ### Run the dashboard
 

@@ -39,21 +39,21 @@ def get_prediction() -> PredictionResponse:
     return get_current_prediction()
 
 @app.get("/market/price", response_model=MarketPriceResponse)
-async def get_price(symbol: Literal["BTC/USD"] = "BTC/USD",) -> MarketPriceResponse:
+async def get_price(symbol: Literal["BTC/USD"] = SYMBOL,) -> MarketPriceResponse:
     return await get_market_price(symbol)
 
 @app.get("/market/stats", response_model=MarketStatsResponse)
-async def get_stats(symbol: Literal["BTC/USD"] = "BTC/USD",) -> MarketStatsResponse:
+async def get_stats(symbol: Literal["BTC/USD"] = SYMBOL,) -> MarketStatsResponse:
     return await get_market_stats(symbol)
 
 @app.get("/market/history", response_model=MarketHistoryResponse)
-async def get_history(symbol: Literal["BTC/USD"] = "BTC/USD", seconds: int = Query(default=60,
+async def get_history(symbol: Literal["BTC/USD"] = SYMBOL, seconds: int = Query(default=60,
                                                                                    ge=1,
                                                                                    le=3600,
                                                                                    description="Number of completed seconds of market history")) -> MarketHistoryResponse:
     return await get_market_history(symbol, seconds)
 
 @app.websocket("/ws/market")
-async def market_stream(websocket: WebSocket, symbol: Literal["BTC/USD"] = "BTC/USD",) -> None:
+async def market_stream(websocket: WebSocket, symbol: Literal["BTC/USD"] = SYMBOL,) -> None:
     manager = websocket.app.state.connection_manager
     await stream_market_data(websocket, manager)

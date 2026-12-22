@@ -15,7 +15,7 @@ export function useMarketStream() {
         const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
         let socket: WebSocket;
         let retryTimer: number | undefined;
-        let retryDelay = 1000;
+        let retryDelay = __DASHBOARD__.retry_ms;
         let active = true;
 
         function clearMarketData() {
@@ -30,7 +30,7 @@ export function useMarketStream() {
                 return;
             }
 
-            retryDelay = 1000;
+            retryDelay = __DASHBOARD__.retry_ms;
             setConnectionStatus("connected");
             console.log("Market WebSocket connected");
         }
@@ -117,7 +117,7 @@ export function useMarketStream() {
             setConnectionStatus("disconnected");
             clearMarketData();
             retryTimer = window.setTimeout(connect, retryDelay);
-            retryDelay = Math.min(retryDelay * 2, 30_000);
+            retryDelay = Math.min(retryDelay * 2, __DASHBOARD__.max_retry_ms);
         }
 
         function connect() {

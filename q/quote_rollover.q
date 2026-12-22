@@ -6,7 +6,7 @@
 .quoteRoll.lastError:"";
 
 .quoteRoll.hdb:{[request]
-    connection:hopen `:localhost:5012;
+    connection:hopen .cfg.endpoint[`hdb];
 
     result:@[connection;request;
         {[h;error]

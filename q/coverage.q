@@ -1,5 +1,6 @@
+\l q/config.q
 / Coverage inferred from collector lifecycle logs, not proof of complete delivery.
-.coverage.root:hsym `$ (system "cd"),"/data/gaps";
+.coverage.root:.cfg.path["gaps"];
 .coverage.empty:([] startTime:`timestamp$();endTime:`timestamp$());
 
 .coverage.timestamp:{[text]

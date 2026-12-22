@@ -1,7 +1,6 @@
 """Retrieve market prices and analytics from kdb+/q."""
 
 import logging
-from datetime import timezone
 
 import pykx as kx
 from fastapi import HTTPException
@@ -9,13 +8,15 @@ from pydantic import AwareDatetime, BaseModel, Field
 from datetime import datetime, timedelta, timezone
 from math import isfinite
 
+from config import settings
+
 logger = logging.getLogger(__name__)
 
-RDB_HOST = "127.0.0.1"
-RDB_PORT = 5001
+RDB_HOST = settings.network.host
+RDB_PORT = settings.network.rdb_port
 
-HDB_HOST = "127.0.0.1"
-HDB_PORT = 5012
+HDB_HOST = settings.network.host
+HDB_PORT = settings.network.hdb_port
 
 PRICE_CHANGE_WINDOW = timedelta(minutes=10)
 REFERENCE_MAX_AGE = timedelta(seconds=60)

@@ -1,8 +1,8 @@
 / Disposable startup cache. Never change the tickerplant's retention manifest.
-.recovery.root:`:data/recovery;
-.recovery.file:`:data/recovery/checkpoint;
+.recovery.root:.cfg.path["recovery"];
+.recovery.file:.cfg.path["recovery/checkpoint"];
 .recovery.stamps:{[]
-    stamps:system "python3 scripts/recovery_stamp.py";
+    stamps:system "python3 -m scripts.recovery_stamp";
     if[not "end"~last stamps; '"Cannot fingerprint recovery files"];
     if[not all 64=count each -1_stamps; '"Invalid recovery fingerprints"];
     -1_stamps
@@ -10,7 +10,7 @@
 
 / Each symbol has its own sorted, memory-mapped ID column.
 .recovery.path:{[kind;i]
-    hsym `$"data/recovery/ids/",kind,string[i],"/"
+    .cfg.path["recovery/ids/",kind,string[i],"/"]
     };
 
 .recovery.writeIds:{[kind;rows;previous]
@@ -52,13 +52,17 @@
 
 .recovery.save:{[]
     bytes:-8!.recovery.state;
-    `:data/recovery/checkpoint.tmp set (md5 "c"$bytes),bytes;
-    system "r data/recovery/checkpoint.tmp data/recovery/checkpoint";
+    .cfg.path["recovery/checkpoint.tmp"] set (md5 "c"$bytes),bytes;
+    / Rename within the same directory, including when the data root has spaces.
+    previous:system "cd";
+    system "cd ",1_string .recovery.root;
+    @[system;"r checkpoint.tmp checkpoint";
+        {[directory;error]system "cd ",directory;'error}[previous;]];
+    system "cd ",previous;
     ::
     };
 
 .recovery.start:{[]
-    system "mkdir -p data/recovery/ids";
     stamps:.recovery.stamps[];
     .recovery.knownTrades:`date$();
     .recovery.knownQuotes:`date$();

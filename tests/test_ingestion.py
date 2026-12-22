@@ -514,7 +514,7 @@ def test_writer_reconnects_after_lost_ack(tmp_path, monkeypatch, trade, qdb, qtp
     monkeypatch.setattr(worker, "RejectionLog", lambda: RejectionLog(tmp_path / "rejected.jsonl"))
     worker._run_writer(base, stop, health)
     assert state["connections"] == 2
-    assert waits == [(1, "retrying")]
+    assert waits == [(worker.INITIAL_RETRY_DELAY, "retrying")]
     assert qdb("exec tradeId from trades").py() == [1, 2, 3]
     assert health.snapshot().accepted == 3
     assert len(qtp.journal) == 4  # Includes the submission whose reply was lost.
@@ -538,6 +538,8 @@ def test_backoff_is_capped_and_stop_interrupts_wait(tmp_path, monkeypatch):
     def unavailable(**kwargs):
         raise ConnectionRefusedError("q unavailable")
     monkeypatch.setattr(worker.kx, "SyncQConnection", unavailable)
+    monkeypatch.setattr(worker, "INITIAL_RETRY_DELAY", 1)
+    monkeypatch.setattr(worker, "MAX_RETRY_DELAY", 30)
     worker._run_writer(tmp_path / "input", Stop(), health)
     assert delays == [1, 2, 4, 8, 16, 30, 30, 30]
 
@@ -594,6 +596,7 @@ def test_replay_main_uses_tickerplant_and_reports_acceptances(
     tmp_path, monkeypatch, trade, qdb, qtp, capsys
 ):
     import ingestion.import_trades as replay
+    from config import settings
 
     base = tmp_path / "trades.jsonl"
     log = rotation.RotatingJsonlWriter(base, max_bytes=400)
@@ -602,9 +605,9 @@ def test_replay_main_uses_tickerplant_and_reports_acceptances(
 
     class Connection:
         def __init__(self, **kwargs):
-            assert kwargs["port"] == 5010
-            assert kwargs["timeout"] == 5.0
-            assert kwargs["connection_timeout"] == 2.0
+            assert kwargs["port"] == settings.network.tp_port
+            assert kwargs["timeout"] == settings.ingestion.query_timeout_seconds
+            assert kwargs["connection_timeout"] == settings.ingestion.connect_timeout_seconds
             assert kwargs["reconnection_attempts"] == -1
         def __enter__(self):
             return qtp

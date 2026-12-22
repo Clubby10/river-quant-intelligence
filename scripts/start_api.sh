@@ -10,4 +10,4 @@ if [[ ! -x .venv/bin/python ]]; then
     exit 1
 fi
 
-exec .venv/bin/python -m uvicorn api.main:app "$@"
+exec .venv/bin/python -m config api "$@"

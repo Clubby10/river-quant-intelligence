@@ -7,6 +7,8 @@ from time import monotonic
 import pykx as kx
 from pykx.exceptions import QError
 
+from config import settings
+
 from .health import IngestionHealth
 from .replay_cursor import pending_lines
 from .q_writer import (
@@ -18,10 +20,10 @@ from .q_writer import (
 from .rejections import RejectionLog
 from .trade_types import to_q_row
 
-INITIAL_RETRY_DELAY = 1
-MAX_RETRY_DELAY = 30
-POLL_INTERVAL = 0.25
-QUERY_TIMEOUT = 5.0
+INITIAL_RETRY_DELAY = settings.ingestion.retry_seconds
+MAX_RETRY_DELAY = settings.ingestion.max_retry_seconds
+POLL_INTERVAL = settings.ingestion.poll_seconds
+QUERY_TIMEOUT = settings.ingestion.query_timeout_seconds
 
 def is_connection_failure(error: Exception) -> bool:
     if isinstance(error, (ConnectionError, TimeoutError)):
@@ -68,7 +70,13 @@ def _run_writer(input_path: Path, stop: threading.Event, health: IngestionHealth
         health.set_connection_state("database", "connecting")
 
         try:
-            with kx.SyncQConnection(host=Q_HOST, port=Q_PORT, timeout=QUERY_TIMEOUT, connection_timeout=2.0, reconnection_attempts=-1,) as connection:
+            with kx.SyncQConnection(
+                host=Q_HOST,
+                port=Q_PORT,
+                timeout=QUERY_TIMEOUT,
+                connection_timeout=settings.ingestion.connect_timeout_seconds,
+                reconnection_attempts=-1,
+            ) as connection:
                 journal_count = connection(".tp.logCount").py()
                 health.set_connection_state("database", "connected")
                 print(f"\nWriter connected to tickerplant. Active journal entries: {journal_count:,}. Checking saved replay position.", flush=True)
