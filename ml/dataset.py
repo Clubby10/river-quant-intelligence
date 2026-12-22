@@ -5,7 +5,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pykx as kx
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,6 +30,9 @@ def load_dataset(path: str | Path) -> tuple[dict, dict[str, pd.DataFrame]]:
 
     if not dataset_path.is_file():
         raise FileNotFoundError(f"Dataset not found: {dataset_path}")
+
+    # Offline training and evaluation on DataFrames need no q runtime.
+    import pykx as kx
 
     bundle = kx.q("{get hsym x}", kx.SymbolAtom(str(dataset_path)),)
 

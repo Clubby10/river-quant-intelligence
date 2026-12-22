@@ -1,0 +1,24 @@
+[tool.pytest.ini_options]
+minversion = "8.3"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-markers --import-mode=importlib -ra -m 'not system and not performance'"
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+timeout = 30
+markers = [
+    "q: runs the q executable or embedded q",
+    "pykx: imports the optional PyKX Python runtime",
+    "system: starts supervised services in isolated storage",
+    "browser: drives the dashboard in Chromium",
+    "performance: opt-in benchmarks",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["config", "ingestion", "ml", "api", "scripts"]
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true

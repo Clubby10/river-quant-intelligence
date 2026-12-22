@@ -1,0 +1,98 @@
+import pytest
+
+SETUP = r"""
+\l q/journal.q
+d:.z.d-2;
+t:`timestamp$d;
+r:(t;t;`BTC;1f;2f;42j);
+s:(t;t;`BTC;1f;2f;43j);
+qrow:(t;t;`$"BTC/USD";1f;2f;3f;4f;first 1?0Ng;0b);
+"""
+REPLAY = """
+.recovery.start[];
+show .recovery.replay[`:data/tp/closed;2j;1b];
+show .recovery.replay[`:data/tp/active;1j;0b];
+if[not (enlist 43j)~trades`tradeId;exit 2];
+if[count quotes;exit 3];
+"""
+
+
+@pytest.mark.q
+def test_archive_coverage_and_cache_invalidation(run_rdb, tmp_path):
+    run_rdb(
+        SETUP
+        + """
+.late.publish[d;enlist (cols trades)!r];
+.quoteArchive.stageDay[d;enlist (cols quotes)!qrow];
+.quoteArchive.publishDay[d];
+`:data/tp/closed set ();
+h:hopen `:data/tp/closed;
+.rqi.appendTrade[h;r];
+.rqi.appendQuote[h;qrow];
+hclose h;
+`:data/tp/active set ();
+h:hopen `:data/tp/active;
+.rqi.appendTrade[h;s];
+hclose h;
+"""
+    )
+    assert "Built mapped" in run_rdb(REPLAY)
+    assert "Skipped verified" in run_rdb(REPLAY)
+    run_rdb(SETUP + ".late.publish[d;enlist (cols trades)!(t;t;`ETH;1f;2f;42j)];")
+    assert "Skipped verified" in run_rdb(
+        REPLAY
+        + """
+if[not .rqi.contains[.rqi.tradeIndex;`ETH;42j];exit 4];
+if[.rqi.contains[.rqi.tradeIndex;`SOL;42j];exit 5];
+"""
+    )
+    (tmp_path / "data/recovery/checkpoint").write_bytes(b"damaged")
+    assert "Built mapped" in run_rdb(REPLAY)
+    for batch in (tmp_path / "data/late").glob("batch.*"):
+        batch.unlink()
+    result = run_rdb("""
+.recovery.start[];
+if[2<>.recovery.replay[`:data/tp/closed;2j;1b];exit 6];
+if[not (enlist 42j)~trades`tradeId;exit 7];
+if[count .recovery.state`covered;exit 8];
+""")
+    assert "Skipped verified" not in result
+
+
+@pytest.mark.q
+def test_empty_archive_and_uncovered_duplicates(run_rdb):
+    run_rdb(
+        SETUP
+        + """
+`:data/tp/closed set ();
+h:hopen `:data/tp/closed;
+do[2;.rqi.appendTrade[h;r]];
+hclose h;
+.recovery.start[];
+if[2<>.recovery.replay[`:data/tp/closed;2j;1b];exit 2];
+if[1<>count trades;exit 3];
+if[count .recovery.state`covered;exit 4];
+"""
+    )
+
+
+@pytest.mark.q
+def test_retention_requires_both_archived_identities(run_rdb):
+    run_rdb(
+        SETUP
+        + r"""
+\l q/retention.q
+.retention.coverage:update `g#tradeId from enlist `sym`tradeId!r 2 5;
+.retention.quoteCoverage:update `g#quoteId from enlist `sym`quoteId!qrow 2 7;
+.retention.covered:1b;
+.retention.inspect[(`.rqi.insertTrade;r)];
+.retention.inspect[(`.rqi.insertQuote;qrow)];
+if[not .retention.covered;exit 2];
+.retention.inspect[(`.rqi.insertTrade;s)];
+if[.retention.covered;exit 3];
+.retention.covered:1b;
+.retention.quoteCoverage:0#.retention.quoteCoverage;
+.retention.inspect[(`.rqi.insertQuote;qrow)];
+if[.retention.covered;exit 4];
+"""
+    )

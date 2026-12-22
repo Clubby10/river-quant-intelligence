@@ -129,7 +129,7 @@ The loader checks exact versions. The bundled files use Python 3.15.2, scikit-le
 - [api/](api/) serves market data, predictions, and health checks.
 - [frontend/src/](frontend/src/) contains the React components and TypeScript stream handlers.
 - [scripts/](scripts/) launches services and generates datasets.
-- [tests/](tests/) covers ingestion, market features, dataset construction, and model evaluation.
+- [tests/](tests/) contains pytest unit, integration, system and performance suites. Frontend tests live alongside the components and in [frontend/tests/](frontend/tests/).
 
 ## Setup
 
@@ -222,3 +222,48 @@ python -m ml.train data/datasets/btc_usd_v1 --save-model
 ```
 
 Stop the collection pipeline with Ctrl+C before running `bash start.sh` so the launchers do not compete for ports. The dashboard continues to use the bundled calibrated model.
+
+## Testing
+
+### Run the portable checks
+
+From the repository root, use an existing `.venv` or create one with `python3 -m venv .venv`. The hosted workflow uses Python 3.15 and Node.js 26. These checks need no KX installation, captured market data or exchange credentials.
+
+```sh
+.venv/bin/python -m pip install -r requirements-dev.txt
+make test-core
+npm ci --prefix frontend
+make test-frontend
+```
+
+The Python tests use pytest. The frontend uses Vitest and Testing Library for React components, history merging and reconnection behavior. To run a single Python module, use a command such as `.venv/bin/python -m pytest tests/unit/ml/test_walk_forward.py -q`.
+
+### Run with q and PyKX
+
+Complete [Setup](#setup) and install the development dependencies above. For the browser test, install Playwright's Chromium headless shell and its system libraries once. On Linux or WSL this may ask for administrator access.
+
+```sh
+(cd frontend && npx playwright install --with-deps chromium --only-shell)
+make test-all
+```
+
+| Command | What runs |
+| --- | --- |
+| `make test` | Default pytest suite, including available q and PyKX checks. Missing optional dependencies produce skips. |
+| `make test-unit` | Unit tests for configuration, ingestion, ML, API and scripts. |
+| `make test-integration` | Integration tests including persistence, replay, model reports and HTTP/WebSocket routes. |
+| `make test-q` | Tests marked for standalone or embedded q, including recovery and rollover. |
+| `make test-api` | API unit tests and in-process FastAPI tests with an isolated database adapter. |
+| `make test-system` | Supervised services, collector reconnection, live forecasts and recovery after restart. |
+| `make test-e2e` | Playwright checks the dashboard in Chromium against the running test stack. |
+| `make test-all` | Default pytest, frontend, system and browser suites in sequence. Allow a few minutes. |
+
+The system and browser fixtures start their own services on loopback ports. A local WebSocket server simulates Kraken trades and quotes. The fixtures use temporary storage and a model trained from synthetic data. Stop any existing Vite dashboard in this checkout first. Run system, browser and benchmark commands one at a time because Vite allows only one dev server per project.
+
+### Coverage and benchmarks
+
+- `make coverage` measures Python line and branch coverage for the default pytest suite. Open `htmlcov/index.html` or use `coverage.xml`. This report excludes q source and services launched as separate processes.
+- `make coverage-core` measures just the portable Python subset. `npm --prefix frontend run coverage` writes the frontend report to `frontend/coverage/index.html`.
+- `make test-performance` runs the benchmarks separately on a machine with the full stack installed. It writes samples to `.benchmarks/latest.json` and prints p50, p95 and p99 timings for decoding, inference, q operations, replay and API delivery. Compare runs on the same machine under similar load.
+
+[GitHub Actions](.github/workflows/tests.yml) runs Ruff on the Python tests, portable Python coverage, frontend lint, Vitest coverage and the production build on pushes and pull requests. It uploads both coverage reports. Run the licensed integration checks, system tests, Chromium and benchmarks locally.
