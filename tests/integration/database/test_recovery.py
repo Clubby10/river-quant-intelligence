@@ -1,36 +1,4 @@
-"""Exercise real q journals in an isolated directory without opening any ports."""
-
-import shutil
-import subprocess
-from pathlib import Path
-
 import pytest
-
-
-
-@pytest.fixture
-def run_q(tmp_path, isolated_config):
-    exe = shutil.which("q")
-    if not exe:
-        pytest.skip("q executable required")
-    root = Path(__file__).resolve().parents[1]
-    shutil.copytree(root / "q", tmp_path / "q")
-    (tmp_path / "scripts").mkdir()
-    shutil.copy(root / "scripts/recovery_stamp.py", tmp_path / "scripts")
-    for name in ("tp", "hdb", "quote_hdb", "late", "quote_late"):
-        (tmp_path / "data" / name).mkdir(parents=True)
-    # Load production recovery functions without the live IPC subscription.
-    source = (root / "q/rdb.q").read_text().split("@[.rdb.start;", 1)[0]
-
-    def run(commands):
-        (tmp_path / "check.q").write_text(source + "\n" + commands + '\n-1 "OK";\nexit 0;\n')
-        result = subprocess.run([exe, "check.q", "-q"], cwd=tmp_path, timeout=15,
-                                capture_output=True, text=True)
-        assert result.returncode == 0 and "OK" in result.stdout, result.stdout + result.stderr
-        return result.stdout
-
-    return run
-
 
 SETUP = r"""
 \l q/journal.q
@@ -50,8 +18,8 @@ if[count quotes;exit 3];
 
 
 @pytest.mark.q
-def test_archive_coverage_and_cache_invalidation(run_q, tmp_path):
-    run_q(SETUP + """
+def test_archive_coverage_and_cache_invalidation(run_rdb, tmp_path):
+    run_rdb(SETUP + """
 .late.publish[d;enlist (cols trades)!r];
 .quoteArchive.stageDay[d;enlist (cols quotes)!qrow];
 .quoteArchive.publishDay[d];
@@ -65,18 +33,18 @@ h:hopen `:data/tp/active;
 .rqi.appendTrade[h;s];
 hclose h;
 """)
-    assert "Built mapped" in run_q(REPLAY)
-    assert "Skipped verified" in run_q(REPLAY)
-    run_q(SETUP + ".late.publish[d;enlist (cols trades)!(t;t;`ETH;1f;2f;42j)];")
-    assert "Skipped verified" in run_q(REPLAY + """
+    assert "Built mapped" in run_rdb(REPLAY)
+    assert "Skipped verified" in run_rdb(REPLAY)
+    run_rdb(SETUP + ".late.publish[d;enlist (cols trades)!(t;t;`ETH;1f;2f;42j)];")
+    assert "Skipped verified" in run_rdb(REPLAY + """
 if[not .rqi.contains[.rqi.tradeIndex;`ETH;42j];exit 4];
 if[.rqi.contains[.rqi.tradeIndex;`SOL;42j];exit 5];
 """)
     (tmp_path / "data/recovery/checkpoint").write_bytes(b"damaged")
-    assert "Built mapped" in run_q(REPLAY)
+    assert "Built mapped" in run_rdb(REPLAY)
     for batch in (tmp_path / "data/late").glob("batch.*"):
         batch.unlink()
-    result = run_q("""
+    result = run_rdb("""
 .recovery.start[];
 if[2<>.recovery.replay[`:data/tp/closed;2j;1b];exit 6];
 if[not (enlist 42j)~trades`tradeId;exit 7];
@@ -86,8 +54,8 @@ if[count .recovery.state`covered;exit 8];
 
 
 @pytest.mark.q
-def test_empty_archive_and_uncovered_duplicates(run_q):
-    run_q(SETUP + """
+def test_empty_archive_and_uncovered_duplicates(run_rdb):
+    run_rdb(SETUP + """
 `:data/tp/closed set ();
 h:hopen `:data/tp/closed;
 do[2;.rqi.appendTrade[h;r]];
@@ -100,8 +68,8 @@ if[count .recovery.state`covered;exit 4];
 
 
 @pytest.mark.q
-def test_retention_requires_both_archived_identities(run_q):
-    run_q(SETUP + r"""
+def test_retention_requires_both_archived_identities(run_rdb):
+    run_rdb(SETUP + r"""
 \l q/retention.q
 .retention.coverage:update `g#tradeId from enlist `sym`tradeId!r 2 5;
 .retention.quoteCoverage:update `g#quoteId from enlist `sym`quoteId!qrow 2 7;
