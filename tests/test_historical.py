@@ -1,14 +1,8 @@
-import shutil
-
 import pytest
 
-from test_features import run_q
+from tests.helpers.q_process import run_q
 
-
-pytestmark = pytest.mark.skipif(
-    shutil.which("q") is None,
-    reason="q executable is required",
-)
+pytestmark = pytest.mark.q
 
 
 def test_read_day_keeps_next_day_receive_times(tmp_path):

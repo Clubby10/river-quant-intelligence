@@ -1,5 +1,9 @@
+import pytest
 import numpy as np
 import pandas as pd
+
+pytestmark = pytest.mark.pykx
+pytest.importorskip("pykx")
 
 from ml.dataset import FEATURE_COLUMNS
 from ml.train import (

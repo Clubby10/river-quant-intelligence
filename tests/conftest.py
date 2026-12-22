@@ -19,3 +19,12 @@ def isolated_config(tmp_path, monkeypatch):
     shutil.copytree(root / "config", tmp_path / "config",
                     ignore=shutil.ignore_patterns("local.json", "__pycache__"))
     return tmp_path / "config/local.json"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def close_pykx_thread():
+    import sys
+
+    yield
+    if "pykx" in sys.modules:
+        sys.modules["pykx"].shutdown_thread()

@@ -1,26 +1,11 @@
-"""Exercise q feature calculations in isolated q processes, without live services."""
+"""Exercise q features in isolated processes."""
 import json
-import shutil
-import subprocess
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-Q = shutil.which("q")
-pytestmark = pytest.mark.skipif(Q is None, reason="q executable is required")
+from tests.helpers.q_process import run_q
 
-
-def run_q(tmp_path, body, error=None):
-    script = tmp_path / "case.q"
-    script.write_text('\\l q/features.q\nassert:{[ok]if[not ok;\'"assertion failed"]};\n' + body + '\nexit 0;\n')
-    result = subprocess.run([Q, str(script), "-q"], cwd=ROOT, capture_output=True, text=True, timeout=20)
-    output = result.stdout + result.stderr
-    if error:
-        assert result.returncode != 0 and error in output, output
-    else:
-        assert result.returncode == 0, output
-        assert "'" not in result.stderr, output
+pytestmark = pytest.mark.q
 
 
 def event(kind, at, identity="a", last=None):

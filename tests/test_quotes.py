@@ -169,6 +169,7 @@ def test_fatal_failures_stop_without_reconnect(monkeypatch, failure):
 
 
 def test_combined_taskgroup_stops_quote_and_trade_collection(tmp_path, monkeypatch):
+    pytest.importorskip("pykx")
     import ingestion.collect_trades as combined
     observed = {}
     async def quote_stream():

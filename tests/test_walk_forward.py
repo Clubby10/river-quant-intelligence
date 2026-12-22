@@ -3,6 +3,9 @@ import json
 import pandas as pd
 import pytest
 
+pytestmark = pytest.mark.pykx
+pytest.importorskip("pykx")
+
 from ml.dataset import FEATURE_COLUMNS
 from ml.walk_forward import build_folds, compare_models
 

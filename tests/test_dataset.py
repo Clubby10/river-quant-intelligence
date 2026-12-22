@@ -1,4 +1,8 @@
-from test_features import run_q
+import pytest
+
+from tests.helpers.q_process import run_q
+
+pytestmark = pytest.mark.q
 
 
 def test_labels_coverage_and_chronological_boundaries(tmp_path):

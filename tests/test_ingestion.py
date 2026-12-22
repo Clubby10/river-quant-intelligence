@@ -27,13 +27,6 @@ def trade():
     }
 
 
-@pytest.fixture(scope="session", autouse=True)
-def close_pykx_thread():
-    yield
-    if "pykx" in sys.modules:
-        sys.modules["pykx"].shutdown_thread()
-
-
 from ingestion.exchange_messages import extract_trades
 from ingestion.log_rotation import list_log_files
 from ingestion.rejections import RejectionLog
@@ -285,6 +278,7 @@ def qtp(qdb):
 def block_network(monkeypatch, tmp_path):
     import socket
     import ingestion.collect_quotes as quotes
+    pytest.importorskip("pykx")
     import ingestion.collect_trades as combined
     monkeypatch.setattr(combined, "run_quote_writer", lambda path, stop, health: stop.wait())
     monkeypatch.setattr(quotes, "OUTPUT_PATH", tmp_path / "quotes.jsonl")

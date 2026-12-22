@@ -53,3 +53,11 @@ k4.lic
 
 # Machine-specific River settings
 /config/local.json
+
+# Local test and benchmark reports
+.hypothesis/
+.benchmarks/
+coverage.xml
+htmlcov/
+playwright-report/
+test-results/

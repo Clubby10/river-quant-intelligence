@@ -23,6 +23,7 @@ def test_incomplete_explicit_bounds_are_rejected():
     assert "Explicit mode requires" in result.stderr
 
 
+@pytest.mark.q
 @pytest.mark.skipif(Q is None, reason="q executable is required")
 def test_cli_automatic_and_explicit_generation(tmp_path, isolated_config):
     # Copy only code: this test must never depend on the user's data/gaps logs.

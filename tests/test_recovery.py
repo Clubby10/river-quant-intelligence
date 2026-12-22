@@ -52,6 +52,7 @@ if[count quotes;exit 3];
 """
 
 
+@pytest.mark.q
 def test_archive_coverage_and_cache_invalidation(run_q, tmp_path):
     run_q(SETUP + """
 .late.publish[d;enlist (cols trades)!r];
@@ -87,6 +88,7 @@ if[count .recovery.state`covered;exit 8];
     assert "Skipped verified" not in result
 
 
+@pytest.mark.q
 def test_empty_archive_and_uncovered_duplicates(run_q):
     run_q(SETUP + """
 `:data/tp/closed set ();
@@ -132,6 +134,7 @@ def test_resume_across_segments_and_replay_on_mismatch(tmp_path, monkeypatch):
     assert next(lines())[3] == b"x\n"
 
 
+@pytest.mark.q
 def test_retention_requires_both_archived_identities(run_q):
     run_q(SETUP + r"""
 \l q/retention.q
