@@ -21,3 +21,7 @@ test-q:
 .PHONY: test-api
 test-api:
 	$(PYTEST) tests/unit/api tests/integration/api
+
+.PHONY: test-frontend
+test-frontend:
+	npm --prefix frontend test
