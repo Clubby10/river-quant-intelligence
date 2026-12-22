@@ -32,3 +32,9 @@ test-system:
 
 test-e2e:
 	$(PYTEST) -m browser tests/system
+
+.PHONY: test-performance
+test-performance:
+	mkdir -p .benchmarks
+	$(PYTEST) -m performance tests/performance --benchmark-json=.benchmarks/latest.json
+	$(PYTHON) tests/performance/summary.py .benchmarks/latest.json
