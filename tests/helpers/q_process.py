@@ -15,11 +15,18 @@ def run_q(tmp_path, body, error=None):
     if not executable:
         pytest.skip("q executable is required")
     script = tmp_path / "case.q"
-    script.write_text('\\l q/features.q\nassert:{[ok]if[not ok;\'"assertion failed"]};\n'
-                      + body + '\n-1 "TEST PASSED";\nexit 0;\n')
+    script.write_text(
+        '\\l q/features.q\nassert:{[ok]if[not ok;\'"assertion failed"]};\n'
+        + body
+        + '\n-1 "TEST PASSED";\nexit 0;\n'
+    )
     result = subprocess.run(
-        [executable, str(script), "-q"], cwd=ROOT, capture_output=True, text=True,
-        timeout=20, stdin=subprocess.DEVNULL,
+        [executable, str(script), "-q"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        stdin=subprocess.DEVNULL,
         env={**os.environ, "RQI_PATHS_DATA_DIR": str(tmp_path / "data")},
     )
     output = result.stdout + result.stderr

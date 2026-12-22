@@ -1,5 +1,7 @@
 """Small reproducible inputs shared by offline and end-to-end tests."""
 
+from datetime import timedelta
+
 import numpy as np
 import pandas as pd
 
@@ -15,7 +17,7 @@ def observations(n=180, start="2025-03-01T00:00:00Z"):
     return rows.assign(
         sym="BTC/USD",
         predictionTime=times,
-        labelEnd=times + pd.Timedelta(seconds=5),
+        labelEnd=times + timedelta(seconds=5),
         label=np.resize(["down", "unchanged", "up"], n),
         featuresReady=True,
     )
@@ -24,6 +26,6 @@ def observations(n=180, start="2025-03-01T00:00:00Z"):
 def model_metadata():
     return dict(
         symbol="BTC/USD",
-        horizon=pd.Timedelta(seconds=5),
-        maxQuoteAge=pd.Timedelta(seconds=5),
+        horizon=timedelta(seconds=5),
+        maxQuoteAge=timedelta(seconds=5),
     )

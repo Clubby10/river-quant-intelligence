@@ -6,7 +6,7 @@ test:
 	$(PYTEST)
 
 coverage:
-	$(PYTEST) --cov --cov-report=term-missing --cov-report=html --cov-report=xml
+	COVERAGE_CORE=ctrace $(PYTEST) --cov --cov-report=term-missing --cov-report=html --cov-report=xml
 
 .PHONY: test-unit test-integration test-q
 test-unit:
@@ -25,3 +25,10 @@ test-api:
 .PHONY: test-frontend
 test-frontend:
 	npm --prefix frontend test
+
+.PHONY: test-system test-e2e
+test-system:
+	$(PYTEST) -m "system and not browser" tests/system
+
+test-e2e:
+	$(PYTEST) -m browser tests/system

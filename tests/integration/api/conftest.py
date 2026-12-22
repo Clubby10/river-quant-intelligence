@@ -1,33 +1,56 @@
-"""Exercise the ASGI app with a disposable log and a controlled q boundary."""
+"""Keep native q objects out of the ASGI client's worker thread.
 
+Only the API imports need a stand-in on machines without PyKX. The system
+tests launch the unmodified app in a new process with real IPC.
+"""
+
+from contextlib import asynccontextmanager
+from importlib.util import find_spec
+import sys
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fastapi.testclient import TestClient
+
+
+with pytest.MonkeyPatch.context() as imports:
+    if find_spec("pykx") is None:
+        imports.setitem(sys.modules, "pykx", SimpleNamespace(Table=object))
+    from api import main, health, market, prediction
+
+
+def identity(value):
+    return value
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    from fastapi.testclient import TestClient
-    from api import main, health, prediction
-
     log = tmp_path / "live.db"
     for module in (health, prediction):
         monkeypatch.setattr(module, "PREDICTION_LOG", log)
-    monkeypatch.setattr(
-        main.kx, "AsyncQConnection", Mock(side_effect=ConnectionRefusedError)
+    adapter = SimpleNamespace(
+        AsyncQConnection=Mock(side_effect=ConnectionRefusedError),
+        PyKXException=RuntimeError,
+        SymbolAtom=identity,
+        TimespanAtom=identity,
+        TimestampAtom=identity,
+        q=Mock(),
     )
-    monkeypatch.setattr(main.kx, "q", Mock())
+    for module in (main, health, market):
+        monkeypatch.setattr(module, "kx", adapter)
     with TestClient(main.app) as http:
         yield http
     assert not main.app.state.connection_manager._clients
 
 
 @pytest.fixture
-def query(monkeypatch):
-    from api import market
+def query(client, monkeypatch):
+    execute = AsyncMock()
 
-    query = AsyncMock()
-    context = AsyncMock()
-    context.__aenter__.return_value = query
-    monkeypatch.setattr(market.kx, "AsyncQConnection", Mock(return_value=context))
-    return query
+    @asynccontextmanager
+    async def connect(**kwargs):
+        yield execute
+
+    monkeypatch.setattr(market.kx, "AsyncQConnection", connect)
+    return execute

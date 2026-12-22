@@ -1,3 +1,4 @@
+import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import json
@@ -5,15 +6,15 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-pytestmark = pytest.mark.pykx
-pytest.importorskip("pykx")
 
 from api import health, market, prediction
-from ml.live import open_prediction_log
 
 
 def insert(payload, when):
-    with closing(open_prediction_log(prediction.PREDICTION_LOG)) as db, db:
+    with closing(sqlite3.connect(prediction.PREDICTION_LOG)) as db, db:
+        db.execute(
+            "CREATE TABLE predictions(model_sha256, sym, prediction_time, payload)"
+        )
         db.execute(
             "INSERT INTO predictions VALUES (?,?,?,?)",
             ("fixture", "BTC/USD", when.isoformat(), json.dumps(payload)),
@@ -143,3 +144,42 @@ def test_history_crosses_utc_midnight_only_when_needed(
     assert reads.await_args_list[0].args[1] == market.RDB_PORT
     if expected == 2:
         assert reads.await_args_list[1].args[1] == market.HDB_PORT
+
+
+def test_live_and_archived_references_use_the_latest_available_value(client, query):
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    query.side_effect = [
+        Mock(py=lambda: dict(eventTime=[now], price=[120.0])),
+        Mock(py=lambda: dict(eventTime=[], price=[], tradeId=[])),
+        Mock(
+            py=lambda: dict(
+                eventTime=[now - timedelta(minutes=10)], price=[100.0], tradeId=[1]
+            )
+        ),
+    ]
+    assert client.get("/market/price").json()["change_10m_pct"] == pytest.approx(20.0)
+    assert query.await_count == 3
+
+
+def test_no_trades_yields_service_unavailable(client, query):
+    query.return_value = Mock(py=lambda: dict(price=[]))
+    assert client.get("/market/price").status_code == 503
+
+
+def test_nonfinite_momentum_is_null_but_valid_volatility_remains(client, query):
+    market.kx.q.return_value.py.return_value = dict(
+        quoteFresh=[True],
+        spreadBps=[1.0],
+        priceHistoryReady=[True],
+        momentum60sBps=[float("nan")],
+        volatility60sBps=[3.0],
+    )
+    response = client.get("/market/stats")
+    assert response.status_code == 200
+    assert response.json()["momentum_60s_bps"] is None
+    assert response.json()["volatility_60s_bps"] == 3.
+
+
+def test_nonfinite_spread_cannot_be_displayed(client, query):
+    market.kx.q.return_value.py.return_value = dict(quoteFresh=[True], spreadBps=[float("inf")])
+    assert client.get("/market/stats").status_code == 503

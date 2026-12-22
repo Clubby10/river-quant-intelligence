@@ -5,8 +5,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-pytestmark = pytest.mark.pykx
-pytest.importorskip("pykx")
 
 from api import streaming
 
